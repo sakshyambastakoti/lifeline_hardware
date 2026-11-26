@@ -21,6 +21,16 @@ static String activeSSIDName = "LifeLine-TX-OTA";
 const char* ap_ssid = "LifeLine-TX-OTA";
 const char* ap_pass = "12345678";
 
+static String escapeHtmlAttr(const String& in) {
+    String out = in;
+    out.replace("&", "&amp;");
+    out.replace("'", "&#39;");
+    out.replace("\"", "&quot;");
+    out.replace("<", "&lt;");
+    out.replace(">", "&gt;");
+    return out;
+}
+
 void loadWiFiCredentials(String& ssid, String& pass) {
     prefs.begin("lifeline_tx", true);
     ssid = prefs.getString("wifi_ssid", "sakshyam");
@@ -176,13 +186,13 @@ static String getPortalHTML() {
         "<label>Target Wi-Fi SSID</label>"
         "<input type='text' class='input-box' id='wifi_ssid' name='ssid' value='"
     );
-    html += savedSSID;
+    html += escapeHtmlAttr(savedSSID);
     html += F(
         "' placeholder='SSID' required>"
         "<label>WPA2 Password</label>"
         "<input type='password' class='input-box' id='wifi_pass' name='pass' value='"
     );
-    html += savedPass;
+    html += escapeHtmlAttr(savedPass);
     html += F(
         "' placeholder='Password'>"
         "<button type='submit' class='btn-action' id='btn_w'>SAVE CREDENTIALS &rarr;</button>"
@@ -468,6 +478,8 @@ void startOTAMode(OTAMode mode) {
     }
 
     if (mode == OTA_MODE_LOCAL) {
+        WiFi.disconnect(false);
+        delay(50);
         WiFi.mode(WIFI_AP);
         WiFi.softAP(ap_ssid, ap_pass);
         activeIPAddress = WiFi.softAPIP().toString();
@@ -500,6 +512,9 @@ void startOTAMode(OTAMode mode) {
 
         if (freq < 100) freq = 2000;
         if (freq > 5000) freq = 5000;
+        if (duration < 10) duration = 10;
+        if (duration > 30000) duration = 30000;
+        action.toLowerCase();
 
         if (action.equalsIgnoreCase("on")) {
             setBuzzerState(true, freq);
@@ -521,7 +536,8 @@ void startOTAMode(OTAMode mode) {
             triggerBuzzer(freq, duration);
         }
 
-        String json = "{\"status\":\"ok\",\"action\":\"" + action + "\",\"buzzerActive\":" + 
+        String safeAction = escapeHtmlAttr(action);
+        String json = "{\"status\":\"ok\",\"action\":\"" + safeAction + "\",\"buzzerActive\":" + 
                       String(isBuzzerActive() ? "true" : "false") + 
                       ",\"freq\":" + String(getCurrentBuzzerFreq()) + 
                       ",\"duration\":" + String(duration) + "}";
@@ -540,9 +556,16 @@ void startOTAMode(OTAMode mode) {
     static size_t txOtaAccumulated = 0;
     server.on("/update", HTTP_POST, []() {
         server.sendHeader("Connection", "close");
-        server.send(200, "text/plain", (Update.hasError()) ? "FAIL" : "SUCCESS - Rebooting...");
-        delay(1000);
-        ESP.restart();
+        if (Update.hasError()) {
+            server.send(500, "text/plain", "FAIL");
+            Update.abort();
+            delay(1500);
+            drawOTAScreen();
+        } else {
+            server.send(200, "text/plain", "SUCCESS - Rebooting...");
+            delay(1000);
+            ESP.restart();
+        }
     }, []() {
         HTTPUpload& upload = server.upload();
         if (upload.status == UPLOAD_FILE_START) {
@@ -650,9 +673,10 @@ void stopOTAMode() {
     } else {
         WiFi.disconnect(true);
     }
+    WiFi.mode(WIFI_OFF);
     otaActive = false;
     currentOTAMode = OTA_MODE_NONE;
-    Serial.println(F("[OTA] Stopped OTA Mode."));
+    Serial.println(F("[OTA] Stopped OTA Mode & powered down Wi-Fi radio."));
 }
 
 void handleOTA() {

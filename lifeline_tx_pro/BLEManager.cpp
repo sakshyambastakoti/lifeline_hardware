@@ -1,32 +1,56 @@
 #include "BLEManager.h"
 #include <NimBLEDevice.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 static NimBLEServer* pServer = nullptr;
 static NimBLECharacteristic* pTxCharacteristic = nullptr;
 static NimBLECharacteristic* pRxCharacteristic = nullptr;
 
-static bool deviceConnected = false;
+static volatile bool deviceConnected = false;
 static bool oldDeviceConnected = false;
 static String connectedClientInfo = "None";
 
+static SemaphoreHandle_t bleStateMutex = nullptr;
 static bool hasPendingChat = false;
 static String pendingChatMessage = "";
 static bool hasPendingAlertFlag = false;
 static char pendingAlertCodeChar = 0;
 
+static void lockBleState() {
+    if (bleStateMutex != nullptr) xSemaphoreTake(bleStateMutex, portMAX_DELAY);
+}
+
+static void unlockBleState() {
+    if (bleStateMutex != nullptr) xSemaphoreGive(bleStateMutex);
+}
+
 static void processIncomingBLECommand(const String& cmd) {
     if (cmd.startsWith("MSG:")) {
-        pendingChatMessage = cmd.substring(4);
-        pendingChatMessage.trim();
-        hasPendingChat = true;
-        Serial.printf("[BLE CMD] New Chat Message queued: '%s'\n", pendingChatMessage.c_str());
+        String msg = cmd.substring(4);
+        msg.trim();
+        if (msg.length() > 0) {
+            lockBleState();
+            pendingChatMessage = msg;
+            hasPendingChat = true;
+            unlockBleState();
+            Serial.printf("[BLE CMD] New Chat Message queued: '%s'\n", msg.c_str());
+        }
     } else if (cmd.startsWith("ALERT:")) {
         String codeStr = cmd.substring(6);
         codeStr.trim();
         if (codeStr.length() > 0) {
-            pendingAlertCodeChar = codeStr[0];
-            hasPendingAlertFlag = true;
-            Serial.printf("[BLE CMD] New Alert queued: '%c'\n", pendingAlertCodeChar);
+            char code = codeStr[0];
+            if (code >= 'a' && code <= 'o') code = code - 'a' + 'A';
+            if (code >= 'A' && code <= 'O') {
+                lockBleState();
+                pendingAlertCodeChar = code;
+                hasPendingAlertFlag = true;
+                unlockBleState();
+                Serial.printf("[BLE CMD] New Alert queued: '%c'\n", code);
+            } else {
+                Serial.printf("[BLE CMD] Ignored invalid alert code: '%c'\n", codeStr[0]);
+            }
         }
     } else if (cmd.equalsIgnoreCase("STATUS") || cmd.equalsIgnoreCase("PING")) {
         notifyBLEStatus();
@@ -38,13 +62,17 @@ static void processIncomingBLECommand(const String& cmd) {
 class ServerCallbacks : public NimBLEServerCallbacks {
     void onConnect(NimBLEServer* pServer) override {
         deviceConnected = true;
+        lockBleState();
         connectedClientInfo = "Smartphone (Paired)";
+        unlockBleState();
         Serial.println(F("[BLE] Mobile client paired and connected!"));
     }
 
     void onDisconnect(NimBLEServer* pServer) override {
         deviceConnected = false;
+        lockBleState();
         connectedClientInfo = "None";
+        unlockBleState();
         Serial.println(F("[BLE] Mobile client disconnected."));
         if (bleRadioEnabled) {
             Serial.println(F("[BLE] Restarting advertising..."));
@@ -69,6 +97,9 @@ void initBLE() {
     char devName[32];
     snprintf(devName, sizeof(devName), "LifeLine-TX-%03d", DEVICE_ID);
 
+    if (bleStateMutex == nullptr) {
+        bleStateMutex = xSemaphoreCreateMutex();
+    }
     Serial.printf("[BLE INIT] Initializing NimBLE: %s\n", devName);
     NimBLEDevice::init(devName);
     NimBLEDevice::setPower(ESP_PWR_LVL_P9); // High RF output power for mountain range
@@ -135,10 +166,16 @@ void setBLERadioEnabled(bool enable) {
     } else {
         Serial.println(F("[BLE POWER] Radio turned OFF -> Advertising stopped"));
         NimBLEDevice::stopAdvertising();
-        if (deviceConnected && pServer != nullptr) {
-            // Disconnect clients to save power
+        if (pServer != nullptr) {
+            std::vector<uint16_t> peers = pServer->getPeerDevices();
+            for (uint16_t connId : peers) {
+                pServer->disconnect(connId);
+            }
             deviceConnected = false;
+            oldDeviceConnected = false;
+            lockBleState();
             connectedClientInfo = "None";
+            unlockBleState();
         }
     }
 }
@@ -149,7 +186,12 @@ void toggleBLERadio() {
 
 String getConnectedClientInfo() {
     if (!bleRadioEnabled) return "RADIO OFF";
-    if (deviceConnected) return connectedClientInfo;
+    if (deviceConnected) {
+        lockBleState();
+        String info = connectedClientInfo;
+        unlockBleState();
+        return info;
+    }
     return "ADVERTISING (Waiting)";
 }
 
@@ -186,19 +228,31 @@ void notifyBLEAckTimeout() {
 }
 
 bool hasPendingBLEChatMessage() {
-    return hasPendingChat;
+    lockBleState();
+    bool flag = hasPendingChat;
+    unlockBleState();
+    return flag;
 }
 
 String getPendingBLEChatMessage() {
+    lockBleState();
     hasPendingChat = false;
-    return pendingChatMessage;
+    String msg = pendingChatMessage;
+    unlockBleState();
+    return msg;
 }
 
 bool hasPendingBLEAlert() {
-    return hasPendingAlertFlag;
+    lockBleState();
+    bool flag = hasPendingAlertFlag;
+    unlockBleState();
+    return flag;
 }
 
 char getPendingBLEAlert() {
+    lockBleState();
     hasPendingAlertFlag = false;
-    return pendingAlertCodeChar;
+    char code = pendingAlertCodeChar;
+    unlockBleState();
+    return code;
 }

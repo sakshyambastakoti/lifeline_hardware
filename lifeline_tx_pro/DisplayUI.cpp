@@ -1,6 +1,5 @@
 #include "DisplayUI.h"
 #include "OTAManager.h"
-#include "SPUReceiver.h"
 #include "BLEManager.h"
 #include "LoRaComm.h"
 
@@ -391,7 +390,7 @@ void drawBootScreen() {
     tft.setTextSize(TEXT_SMALL);
     tft.setTextColor(COLOR_TEXT_SECONDARY);
     tft.setCursor(leftCardX + 8, cardY + 42);
-    tft.print(F("LoRa 433MHz SF10"));
+    tft.printf("LoRa %.0fMHz SF%d", LORA_FREQUENCY / 1E6, LORA_SF);
     
     // RIGHT CARD: SYSTEM STATUS
     drawSharpCard(rightCardX, cardY, cardW, cardH, COLOR_BG_CARD, COLOR_BORDER, COLOR_GREEN, true);
@@ -484,7 +483,7 @@ void drawHomeStatusBar() {
     tft.setTextSize(TEXT_SMALL);
     tft.setTextColor(COLOR_CYAN);
     tft.setCursor(24, topStripY + 4);
-    tft.print(F("LIFELINE // TX #003"));
+    tft.printf("LIFELINE // TX #%03d", DEVICE_ID);
     
     // LoRa RF Status
     tft.setTextColor(loraInitialized ? COLOR_GREEN_BRIGHT : COLOR_RED);
@@ -932,7 +931,7 @@ void drawConfirmScreen() {
     tft.print(devStr);
     tft.setTextColor(COLOR_TEXT_SECONDARY);
     tft.setCursor(alertCardX + 12, telCardY + 33);
-    tft.print(F("FREQ: 868.00 MHz // SF7"));
+    tft.printf("FREQ: %.2f MHz // SF%d", LORA_FREQUENCY / 1E6, LORA_SF);
     
     // Vertical Separator
     tft.drawFastVLine(alertCardX + 148, telCardY + 6, telCardH - 12, RGB565(25, 38, 55));
@@ -946,7 +945,7 @@ void drawConfirmScreen() {
     tft.print(F("BASE SPU (ALL CH)"));
     tft.setTextColor(COLOR_TEXT_SECONDARY);
     tft.setCursor(alertCardX + 158, telCardY + 33);
-    tft.print(F("MOD: LoRa CHIRP // 20dBm"));
+    tft.printf("MOD: LoRa CHIRP // %ddBm", LORA_TX_POWER);
     
     // 6. Tactical Warning Banner (y = 161 to 184)
     int warnY = 161;
@@ -1075,13 +1074,13 @@ void drawSendingScreen() {
     
     tft.setTextColor(COLOR_AMBER_BRIGHT);
     tft.setCursor(266, topStripY + 4);
-    tft.print(F("TX:20dBm"));
+    tft.printf("TX:%ddBm", LORA_TX_POWER);
     
     // 3. Sub-header Breadcrumb (y = 25)
     tft.setTextSize(TEXT_SMALL);
     tft.setTextColor(COLOR_CYAN);
     tft.setCursor(8, 25);
-    tft.print(F("UPLINK FREQ: 868.000 MHz"));
+    tft.printf("UPLINK FREQ: %.3f MHz", LORA_FREQUENCY / 1E6);
     
     // 4. Hero Cybernetic Radar & Sonar Array (y = 36 to 126)
     int cx = SCREEN_WIDTH / 2; // 160
@@ -1499,7 +1498,7 @@ void drawResultScreen() {
         tft.print(F("[ANY KEY]"));
         tft.setTextColor(COLOR_WHITE);
         tft.setCursor(80, promptY + 7);
-        tft.print(F("RETURN TO MENU (AUTO IN 4s)"));
+        tft.print(F("RETURN TO MENU (AUTO IN 2s)"));
         
         // Signature bottom gradient hairline
         drawGradientH(6, SCREEN_HEIGHT - 3, SCREEN_WIDTH - 12, 2, COLOR_GREEN_DARK, COLOR_CYAN_DARK);
@@ -1829,46 +1828,6 @@ void drawSystemInfoScreen() {
     tft.setCursor(statsX + 38, dataRow1Y);
     tft.print(statsStr);
     
-    // SPU Sensor Node Telemetry Card
-    y += sysCardH + cardSpacing;
-    int spuCardH = 65;
-    drawPremiumCard(cardX, y, cardW, spuCardH, COLOR_BG_CARD, COLOR_CYAN_DARK);
-    
-    tft.setTextSize(TEXT_SMALL);
-    tft.setTextColor(COLOR_CYAN);
-    tft.setCursor(cardX + 12, y + 6);
-    tft.print(F("SPU SENSOR NODE"));
-    
-    if (hasSPUTelemetry()) {
-        TelemetryPacket pkt = getLatestSPUTelemetry();
-        
-        tft.setTextColor(COLOR_GREEN_BRIGHT);
-        tft.setCursor(cardX + cardW - 65, y + 6);
-        tft.print(F("CONNECTED"));
-        
-        tft.setTextColor(COLOR_TEXT_SECONDARY);
-        tft.setCursor(cardX + 12, y + 22);
-        tft.printf("Temp: %.1fC  Hum: %u%%  Gas: %uPPM",
-                   pkt.temp_c_x10 / 10.0, pkt.humidity_x10 / 10, pkt.gas_ppm);
-        
-        tft.setCursor(cardX + 12, y + 36);
-        tft.printf("GPS: %.4f, %.4f (Fix: %s)",
-                   pkt.lat_deg_e7 / 10000000.0, pkt.lon_deg_e7 / 10000000.0,
-                   pkt.gps_fix ? "OK" : "NO");
-        
-        tft.setCursor(cardX + 12, y + 50);
-        tft.printf("Health: %u%%  Risk: %u%%  Batt: %u%%",
-                   pkt.health_score, pkt.risk_score, pkt.battery_percent);
-    } else {
-        tft.setTextColor(COLOR_AMBER);
-        tft.setCursor(cardX + cardW - 75, y + 6);
-        tft.print(F("LISTENING"));
-        
-        tft.setTextColor(COLOR_TEXT_MUTED);
-        tft.setCursor(cardX + 12, y + 30);
-        tft.print(F("Waiting for SPU telemetry (GPIO 34)..."));
-    }
-    
     drawFooter("Press any key to return");
     
     Serial.println(F("[SCREEN] Premium System Info displayed"));
@@ -2147,7 +2106,12 @@ void drawOTASelectScreen() {
     Serial.println(F("[SCREEN] OTA Selection Screen displayed"));
 }
 
+static int otaUiLastProgress = -1;
+static String otaUiLastStatus = "";
+
 void drawOTAScreen() {
+    otaUiLastProgress = -1;
+    otaUiLastStatus = "";
     tft.fillScreen(COLOR_BG_PRIMARY);
     drawHeader("OTA FIRMWARE PORTAL");
     
@@ -2170,7 +2134,7 @@ void drawOTAScreen() {
     tft.print(mode == OTA_MODE_NET ? F("NETWORK WI-FI GATEWAY") : F("LOCAL ACCESS POINT GATEWAY"));
     tft.setTextColor(COLOR_TEXT_MUTED);
     tft.setCursor(MARGIN + 215, cardY + 3);
-    tft.print(F("TX #001"));
+    tft.printf("TX #%03d", DEVICE_ID);
     
     // 1. Telemetry Sub-Box (y = 66, h = 34, w = 284, x = 18)
     int boxX = MARGIN + 8;
@@ -2278,9 +2242,6 @@ void drawOTAScreen() {
 }
 
 void updateOTAProgressBar(int progress, const char* status) {
-    static int lastProgress = -1;
-    static String lastStatus = "";
-    
     if (currentScreen != SCREEN_OTA) return;
     
     int cardY = CONTENT_START_Y + 2; // 48
@@ -2289,19 +2250,19 @@ void updateOTAProgressBar(int progress, const char* status) {
     int boxW = cardW - 16; // 284
     
     // Update status text only if changed
-    if (status != nullptr && String(status) != lastStatus) {
-        lastStatus = String(status);
+    if (status != nullptr && String(status) != otaUiLastStatus) {
+        otaUiLastStatus = String(status);
         int statY = cardY + 58; // 106
         tft.fillRect(boxX + 68, statY - 1, boxW - 72, 12, COLOR_BG_CARD);
         tft.setTextSize(TEXT_SMALL);
         tft.setTextColor(progress >= 100 ? COLOR_GREEN_BRIGHT : COLOR_TEXT_PRIMARY);
         tft.setCursor(boxX + 68, statY);
-        tft.print(lastStatus);
+        tft.print(otaUiLastStatus);
     }
     
     // Update progress bar only if integer percentage changed
-    if (progress != lastProgress) {
-        lastProgress = progress;
+    if (progress != otaUiLastProgress) {
+        otaUiLastProgress = progress;
         
         int progY = cardY + 71; // 119
         int progH = 16;
@@ -2573,7 +2534,7 @@ void drawMessagePopupScreen() {
     if (popupIsSending) {
         tft.print(F("ROUTE: "));
         tft.setTextColor(COLOR_AMBER_BRIGHT);
-        tft.print(F("LoRa 868MHz -> BASE"));
+        tft.printf("LoRa %.0fMHz -> BASE", LORA_FREQUENCY / 1E6);
     } else {
         tft.print(F("RSSI: "));
         tft.setTextColor(COLOR_CYAN_BRIGHT);
@@ -2703,6 +2664,17 @@ void updatePopupSendingAnimation() {
     }
 }
 
+static ScreenState getSafePopupReturnScreen() {
+    if (currentScreen == SCREEN_MESSAGE_POPUP || currentScreen == SCREEN_BOOT ||
+        currentScreen == SCREEN_SENDING || currentScreen == SCREEN_RESULT) {
+        return (previousScreen != SCREEN_MESSAGE_POPUP && previousScreen != SCREEN_BOOT &&
+                previousScreen != SCREEN_SENDING && previousScreen != SCREEN_RESULT)
+                   ? previousScreen
+                   : SCREEN_MENU;
+    }
+    return currentScreen;
+}
+
 void triggerMessagePopup(const String& title, const String& sender, const String& message, int rssi, const String& status) {
     popupTitle = title;
     popupSender = sender;
@@ -2718,7 +2690,7 @@ void triggerMessagePopup(const String& title, const String& sender, const String
     delay(100);
     playConfirmTone();
 
-    previousScreen = currentScreen;
+    previousScreen = getSafePopupReturnScreen();
     currentScreen = SCREEN_MESSAGE_POPUP;
     drawMessagePopupScreen();
 }
@@ -2737,7 +2709,7 @@ void triggerBleMessageSendingPopup(const String& message) {
     delay(80);
     playConfirmTone();
 
-    previousScreen = currentScreen;
+    previousScreen = getSafePopupReturnScreen();
     currentScreen = SCREEN_MESSAGE_POPUP;
     drawMessagePopupScreen();
 }
@@ -2820,18 +2792,27 @@ void dismissMessagePopup() {
     popupIsSending = false;
     popupAutoDismissMs = 0;
     
-    currentScreen = previousScreen;
-    if (currentScreen == SCREEN_BLE_PORTAL) {
+    ScreenState target = previousScreen;
+    if (target == SCREEN_BLE_PORTAL) {
+        currentScreen = SCREEN_BLE_PORTAL;
         drawBLEPortalScreen();
-    } else if (currentScreen == SCREEN_MENU) {
-        drawMenuScreen();
-    } else if (currentScreen == SCREEN_SYSTEM_INFO) {
+    } else if (target == SCREEN_CONFIRM) {
+        currentScreen = SCREEN_CONFIRM;
+        drawConfirmScreen();
+    } else if (target == SCREEN_SYSTEM_INFO) {
+        currentScreen = SCREEN_SYSTEM_INFO;
         drawSystemInfoScreen();
-    } else if (currentScreen == SCREEN_SENSOR_LOG) {
+    } else if (target == SCREEN_SENSOR_LOG) {
+        currentScreen = SCREEN_SENSOR_LOG;
         drawSensorLogScreen();
-    } else if (currentScreen == SCREEN_USER_MANUAL) {
+    } else if (target == SCREEN_USER_MANUAL) {
+        currentScreen = SCREEN_USER_MANUAL;
         drawUserManualScreen();
+    } else if (target == SCREEN_OTA_SELECT) {
+        currentScreen = SCREEN_OTA_SELECT;
+        drawOTASelectScreen();
     } else {
+        currentScreen = SCREEN_MENU;
         drawMenuScreen();
     }
 }

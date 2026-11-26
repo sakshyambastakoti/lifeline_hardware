@@ -181,7 +181,7 @@ uint16_t getCurrentBuzzerFreq() {
 
 void updateBuzzer() {
     if (buzzerActive && buzzerTimed) {
-        if (millis() >= buzzerOffTime) {
+        if ((long)(millis() - buzzerOffTime) >= 0) {
             stopBuzzer();
         }
     }

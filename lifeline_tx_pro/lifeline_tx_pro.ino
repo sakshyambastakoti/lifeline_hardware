@@ -69,12 +69,12 @@ void loop() {
     updateBLE();
     
     // Continuous background listening for downlink commands/messages from RX Base
-    if (currentScreen != SCREEN_SENDING) {
+    if (currentScreen != SCREEN_SENDING && currentScreen != SCREEN_BOOT && !isOTAModeActive()) {
         checkIncomingDownlinkLoRa();
     }
     
     // Process incoming BLE mobile chat message
-    if (hasPendingBLEChatMessage()) {
+    if (!isOTAModeActive() && currentScreen != SCREEN_SENDING && hasPendingBLEChatMessage()) {
         String chat = getPendingBLEChatMessage();
         Serial.printf("[BLE CHAT TRIGGER] Transmitting: '%s'\n", chat.c_str());
         triggerBleMessageSendingPopup(chat);
@@ -83,22 +83,25 @@ void loop() {
     }
     
     // Process incoming BLE mobile alert trigger
-    if (hasPendingBLEAlert()) {
+    if (!isOTAModeActive() && currentScreen != SCREEN_SENDING && hasPendingBLEAlert()) {
         char code = getPendingBLEAlert();
         Serial.printf("[BLE ALERT TRIGGER] Code: '%c'\n", code);
-        int targetIdx = 0;
+        int targetIdx = -1;
         for (int i = 0; i < ALERT_COUNT; i++) {
             if (getAlertCode(i) == code) {
                 targetIdx = i;
                 break;
             }
         }
-        selectedAlertIndex = targetIdx;
-        currentScreen = SCREEN_SENDING;
-        drawSendingScreen();
-        lastTransmitSuccess = transmitAlertWithAck(selectedAlertIndex);
-        currentScreen = SCREEN_RESULT;
-        drawResultScreen();
+        if (targetIdx >= 0) {
+            selectedAlertIndex = targetIdx;
+            retryCount = 0;
+            currentScreen = SCREEN_SENDING;
+            drawSendingScreen();
+            lastTransmitSuccess = transmitAlertWithAck(selectedAlertIndex);
+            currentScreen = SCREEN_RESULT;
+            drawResultScreen();
+        }
     }
     
     switch (currentScreen) {
@@ -148,12 +151,6 @@ void loop() {
 
         case SCREEN_SENSOR_LOG:
             {
-                static unsigned long lastLogRefresh = 0;
-                if (millis() - lastLogRefresh >= 1000) {
-                    lastLogRefresh = millis();
-                    drawSensorLogScreen();
-                }
-
                 char key = getKeyWithRepeat();
                 #if SERIAL_DEBUG_ENABLED
                 if (!key) {

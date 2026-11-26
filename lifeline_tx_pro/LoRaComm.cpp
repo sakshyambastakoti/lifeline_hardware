@@ -135,8 +135,11 @@ static bool handleParsedDownlink(const String& ackData, int rssi, int snr, bool 
     } else if (ackData.startsWith("EVAC")) {
         lastAckStatus = "EVACUATE";
         lastAckBaseId = "EMERGENCY_BROADCAST";
-        int comma = ackData.indexOf(',', 5);
-        lastAckMessage = (comma > 0) ? ackData.substring(comma + 1) : "Evacuate to high ground immediately";
+        int c1 = ackData.indexOf(',');
+        int c2 = (c1 >= 0) ? ackData.indexOf(',', c1 + 1) : -1;
+        String parsedMsg = (c2 > 0) ? ackData.substring(c2 + 1) : ((c1 > 0) ? ackData.substring(c1 + 1) : "");
+        parsedMsg.trim();
+        lastAckMessage = parsedMsg.length() > 0 ? parsedMsg : "Evacuate to high ground immediately";
         lastAckReceived = true;
         lastAckRssi = rssi;
         lastAckSnr = snr;
@@ -161,8 +164,11 @@ bool checkIncomingDownlinkLoRa() {
     if (packetSize == 0) return false;
 
     String ackData = "";
-    while (LoRa.available()) {
+    while (LoRa.available() && ackData.length() < 255) {
         ackData += (char)LoRa.read();
+    }
+    while (LoRa.available()) {
+        (void)LoRa.read();
     }
     ackData.trim();
     int rssi = LoRa.packetRssi();
@@ -186,8 +192,11 @@ static bool waitForDownlinkACK(unsigned long timeoutMs) {
         int packetSize = LoRa.parsePacket();
         if (packetSize > 0) {
             String ackData = "";
-            while (LoRa.available()) {
+            while (LoRa.available() && ackData.length() < 255) {
                 ackData += (char)LoRa.read();
+            }
+            while (LoRa.available()) {
+                (void)LoRa.read();
             }
             ackData.trim();
             int rssi = LoRa.packetRssi();
@@ -231,7 +240,6 @@ bool transmitAlertWithAck(int alertIdx) {
 
     bool ackSuccess = false;
     for (int attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
-        retryCount = attempt - 1;
         Serial.printf("[LORA TX] Attempt %d/%d...\n", attempt, MAX_RETRY_ATTEMPTS);
 
         LoRa.idle();
@@ -244,6 +252,7 @@ bool transmitAlertWithAck(int alertIdx) {
         totalTransmissions++;
         if (!txOk) {
             Serial.println(F("[LORA TX] Transmission buffer flush failed!"));
+            LoRa.receive();
             delay(100);
             continue;
         }
@@ -297,7 +306,10 @@ bool transmitChatMessage(const String& message) {
     bool txOk = LoRa.endPacket();
 
     totalTransmissions++;
-    if (!txOk) return false;
+    if (!txOk) {
+        LoRa.receive();
+        return false;
+    }
 
     successfulTransmissions++;
     lastTransmitTime = millis();
@@ -339,6 +351,7 @@ bool transmitSPUTelemetry(const TelemetryPacket& pkt) {
     LoRa.print(payloadStr);
     bool success = LoRa.endPacket();
     
+    LoRa.receive();
     delay(50);
     
     totalTransmissions++;

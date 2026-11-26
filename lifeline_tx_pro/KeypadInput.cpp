@@ -24,7 +24,7 @@ SharedKeypad keypad = SharedKeypad(makeKeymap(keypadLayout), rowPins, colPins, K
 
 void keypadEventListener(KeypadEvent key) {
     if (keypad.getState() == HOLD) {
-        if (key == '0') {
+        if (key == '0' && currentScreen != SCREEN_SENDING && currentScreen != SCREEN_OTA) {
             Serial.println(F("\n[KEYPAD] Key '0' held for 3 seconds -> Displaying OTA Mode Selection!"));
             playConfirmTone();
             previousScreen = currentScreen;
@@ -131,12 +131,23 @@ void handleKeyPress(char key) {
     if (key == 'D') {
         if (currentScreen == SCREEN_BLE_PORTAL) {
             playClickTone();
-            currentScreen = (previousScreen != SCREEN_BLE_PORTAL) ? previousScreen : SCREEN_MENU;
-            if (currentScreen == SCREEN_MENU) drawMenuScreen();
-            else if (currentScreen == SCREEN_SYSTEM_INFO) drawSystemInfoScreen();
-            else if (currentScreen == SCREEN_USER_MANUAL) drawUserManualScreen();
-            else if (currentScreen == SCREEN_SENSOR_LOG) drawSensorLogScreen();
-            else drawMenuScreen();
+            ScreenState target = (previousScreen != SCREEN_BLE_PORTAL) ? previousScreen : SCREEN_MENU;
+            if (target == SCREEN_MENU) {
+                currentScreen = SCREEN_MENU;
+                drawMenuScreen();
+            } else if (target == SCREEN_SYSTEM_INFO) {
+                currentScreen = SCREEN_SYSTEM_INFO;
+                drawSystemInfoScreen();
+            } else if (target == SCREEN_USER_MANUAL) {
+                currentScreen = SCREEN_USER_MANUAL;
+                drawUserManualScreen();
+            } else if (target == SCREEN_SENSOR_LOG) {
+                currentScreen = SCREEN_SENSOR_LOG;
+                drawSensorLogScreen();
+            } else {
+                currentScreen = SCREEN_MENU;
+                drawMenuScreen();
+            }
             lastKeyPressTime = millis();
             return;
         } else if (currentScreen != SCREEN_OTA && currentScreen != SCREEN_SENDING) {
