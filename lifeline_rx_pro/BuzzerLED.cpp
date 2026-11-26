@@ -6,10 +6,16 @@ extern bool wifiConnected;
 extern bool portalActive;
 extern ScreenState currentScreen;
 
-static unsigned long rxBlinkEndTime = 0;
 static unsigned long rxBlinkStartTime = 0;
+static bool rxBlinkActive = false;
 static unsigned long lastWiFiBlinkTime = 0;
 static bool wifiBlinkState = false;
+
+// Forward-declared web buzzer state so RX alert cadence restores continuous buzzer if active
+static bool buzzerActive = false;
+static bool buzzerTimed = false;
+static unsigned long buzzerOffTime = 0;
+static uint16_t currentBuzzerFreq = 2000;
 
 // Universal Beep Driver: Compatible with both Active and Passive Buzzers
 static void executeBeep(uint16_t freq, uint16_t durationMs) {
@@ -84,7 +90,7 @@ void triggerRxBlink() {
     uint8_t dataOnState = LED_DATA_ACTIVE_HIGH ? HIGH : LOW;
     digitalWrite(LED_DATA, dataOnState);
     rxBlinkStartTime = millis();
-    rxBlinkEndTime = rxBlinkStartTime + RX_BLINK_DURATION_MS;
+    rxBlinkActive = true;
     
     // Immediately sound first chime of tactical alert sequence synchronously with LED glow
 #if defined(BUZZER_IS_PASSIVE) && !BUZZER_IS_PASSIVE
@@ -127,14 +133,13 @@ void updateLEDs() {
         digitalWrite(LED_WIFI, wifiOffState);
     }
 
-    // 2. Data RX LED & Professional Tactical Alert Cadence
-    if (rxBlinkEndTime > 0) {
-        unsigned long currentMillis = millis();
-        if (currentMillis < rxBlinkEndTime) {
+    // 2. Data RX LED & Professional Tactical Alert Cadence (overflow-safe millis check)
+    if (rxBlinkActive) {
+        unsigned long elapsed = now - rxBlinkStartTime;
+        if (elapsed < RX_BLINK_DURATION_MS) {
             digitalWrite(LED_DATA, dataOnState);
             
             // Professional 3-tone ascending tactical dispatch cadence (600 ms repeating cycle)
-            unsigned long elapsed = currentMillis - rxBlinkStartTime;
             uint32_t cyclePos = elapsed % 600;
             
             if (cyclePos < 90) {
@@ -185,25 +190,27 @@ void updateLEDs() {
             }
         } else {
             digitalWrite(LED_DATA, dataOffState);
-#if defined(BUZZER_IS_PASSIVE) && !BUZZER_IS_PASSIVE
-            digitalWrite(BUZZER_PIN, LOW);
-#else
-            noTone(BUZZER_PIN);
-            digitalWrite(BUZZER_PIN, LOW);
-#endif
-            rxBlinkEndTime = 0;
+            rxBlinkActive = false;
             rxBlinkStartTime = 0;
+            if (buzzerActive) {
+#if defined(BUZZER_IS_PASSIVE) && !BUZZER_IS_PASSIVE
+                digitalWrite(BUZZER_PIN, HIGH);
+#else
+                tone(BUZZER_PIN, currentBuzzerFreq);
+#endif
+            } else {
+#if defined(BUZZER_IS_PASSIVE) && !BUZZER_IS_PASSIVE
+                digitalWrite(BUZZER_PIN, LOW);
+#else
+                noTone(BUZZER_PIN);
+                digitalWrite(BUZZER_PIN, LOW);
+#endif
+            }
         }
     } else {
         digitalWrite(LED_DATA, dataOffState);
     }
 }
-
-// Advanced Web-Controllable Buzzer Functions
-static bool buzzerActive = false;
-static bool buzzerTimed = false;
-static unsigned long buzzerOffTime = 0;
-static uint16_t currentBuzzerFreq = 2000;
 
 void setBuzzerState(bool active, uint16_t freq) {
     if (active) {
@@ -255,7 +262,7 @@ uint16_t getCurrentBuzzerFreq() {
 
 void updateBuzzer() {
     if (buzzerActive && buzzerTimed) {
-        if (millis() >= buzzerOffTime) {
+        if ((long)(millis() - buzzerOffTime) >= 0) {
             stopBuzzer();
         }
     }

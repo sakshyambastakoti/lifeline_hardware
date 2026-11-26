@@ -2,6 +2,7 @@
 #include "Config.h"
 #include "DisplayUI.h"
 #include "BuzzerLED.h"
+#include "WiFiPortal.h"
 
 #include <WiFi.h>
 #include <HTTPClient.h>
@@ -475,8 +476,15 @@ void startLocalOTAMode() {
     if (localOtaActive) return;
     localOtaActive = true;
     localOtaProgress = 0;
+    wifiConnected = false;
+    wifiDisconnectedEvent = false;
+    wifiConnectedEvent = false;
     
-    // Start Access Point
+    // Stop STA scanning so SoftAP channel stays stable for direct OTA upload
+    WiFi.setAutoReconnect(false);
+    WiFi.disconnect(false);
+    delay(50);
+    WiFi.mode(WIFI_AP);
     WiFi.softAP(rx_ota_ap_ssid, rx_ota_ap_pass);
     IPAddress IP = WiFi.softAPIP();
     Serial.print(F("[OTA LOCAL] AP Started. IP: "));
@@ -493,9 +501,16 @@ void startLocalOTAMode() {
     static int lastRxLocalPct = -1;
     otaServer.on("/update", HTTP_POST, []() {
         otaServer.sendHeader("Connection", "close");
-        otaServer.send(200, "text/plain", (Update.hasError()) ? "FAIL" : "SUCCESS - Rebooting...");
-        delay(1000);
-        ESP.restart();
+        if (Update.hasError()) {
+            otaServer.send(500, "text/plain", "FAIL");
+            Update.abort();
+            delay(1500);
+            drawLocalOTAScreen();
+        } else {
+            otaServer.send(200, "text/plain", "SUCCESS - Rebooting...");
+            delay(1000);
+            ESP.restart();
+        }
     }, []() {
         HTTPUpload& upload = otaServer.upload();
         if (upload.status == UPLOAD_FILE_START) {
@@ -589,6 +604,13 @@ void stopLocalOTAMode() {
     WiFi.softAPdisconnect(true);
     localOtaActive = false;
     Serial.println(F("[OTA LOCAL] Stopped"));
+
+    if (networkCount > 0) {
+        WiFi.mode(WIFI_STA);
+        WiFi.setAutoReconnect(true);
+        WiFi.setSleep(false);
+        WiFi.begin(storedNetworks[0].ssid.c_str(), storedNetworks[0].password.c_str());
+    }
 }
 
 void handleLocalOTA() {

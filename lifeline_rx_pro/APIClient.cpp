@@ -1,5 +1,6 @@
 #include "APIClient.h"
 #include "OTAManager.h"
+#include "WiFiPortal.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <freertos/FreeRTOS.h>
@@ -8,8 +9,6 @@
 
 extern bool wifiConnected;
 extern bool portalActive;
-extern String customApiKey;
-extern String customApiEndpoint;
 
 // ═══════════════════════════════════════════════════════════════════════════════════
 //               NON-BLOCKING BACKGROUND API QUEUE & WORKER TASK
@@ -74,14 +73,14 @@ static String escapeJsonStr(const char* input) {
     return s;
 }
 
-static void addAuthHeaders(HTTPClient& http) {
-    if (customApiKey.length() > 0) {
-        http.addHeader("X-API-Key", customApiKey);
-        http.addHeader("Authorization", "Bearer " + customApiKey);
+static void addAuthHeaders(HTTPClient& http, const String& apiKey) {
+    if (apiKey.length() > 0) {
+        http.addHeader("X-API-Key", apiKey);
+        http.addHeader("Authorization", "Bearer " + apiKey);
     }
 }
 
-static bool executeHttpPost(const String& endpoint, const String& jsonPayload, const char* tag, int timeoutMs) {
+static bool executeHttpPost(const String& endpoint, const String& apiKey, const String& jsonPayload, const char* tag, int timeoutMs) {
     if (!isNetworkReadyForCloud()) {
         return false;
     }
@@ -95,7 +94,7 @@ static bool executeHttpPost(const String& endpoint, const String& jsonPayload, c
     }
 
     http.addHeader("Content-Type", "application/json");
-    addAuthHeaders(http);
+    addAuthHeaders(http, apiKey);
 
     Serial.printf("[%s] Sending to %s: %s\n", tag, endpoint.c_str(), jsonPayload.c_str());
 
@@ -182,9 +181,12 @@ static bool executeDownlinkPoll(DownlinkCommandPOD& outCmd, bool& networkError) 
         return false;
     }
 
+    String apiKey, apiEndpoint;
+    getApiConfig(apiKey, apiEndpoint);
+
     String pollUrl = API_DOWNLINK_POLL_ENDPOINT;
-    if (customApiEndpoint.indexOf("/API/Create/message.php") >= 0) {
-        String base = customApiEndpoint;
+    if (apiEndpoint.indexOf("/API/Create/message.php") >= 0) {
+        String base = apiEndpoint;
         base.replace("/API/Create/message.php", "/API/Read/pending_commands.php");
         pollUrl = base;
     }
@@ -198,7 +200,7 @@ static bool executeDownlinkPoll(DownlinkCommandPOD& outCmd, bool& networkError) 
         networkError = true;
         return false;
     }
-    addAuthHeaders(http);
+    addAuthHeaders(http, apiKey);
 
     int httpCode = http.GET();
     if (httpCode == 200) {
@@ -236,12 +238,15 @@ static bool executeDownlinkPoll(DownlinkCommandPOD& outCmd, bool& networkError) 
 }
 
 static bool processApiJob(const ApiJob& job) {
-    String endpoint = (customApiEndpoint.length() > 0) ? customApiEndpoint : API_ENDPOINT;
+    String apiKey, apiEndpoint;
+    getApiConfig(apiKey, apiEndpoint);
+    String endpoint = (apiEndpoint.length() > 0) ? apiEndpoint : API_ENDPOINT;
+    String safeKey = escapeJsonStr(apiKey.c_str());
 
     if (job.type == JOB_ALERT) {
         String safeMsg = escapeJsonStr(job.message);
         String json = "{";
-        if (customApiKey.length() > 0) json += "\"api_key\":\"" + customApiKey + "\",";
+        if (safeKey.length() > 0) json += "\"api_key\":\"" + safeKey + "\",";
         json += "\"DID\":" + String(job.deviceId) + ",";
         json += "\"message_code\":" + String(job.alertIndex) + ",";
         json += "\"RSSI\":" + String(job.rssi) + ",";
@@ -249,15 +254,15 @@ static bool processApiJob(const ApiJob& job) {
         json += "\"distance_km\":" + String(job.distanceKm, 2) + ",";
         json += "\"is_chat\":" + String(safeMsg.length() > 0 ? "true" : "false") + ",";
         json += "\"custom_msg\":\"" + safeMsg + "\",";
-        json += "\"source\":\"" + String(job.source) + "\"";
+        json += "\"source\":\"" + escapeJsonStr(job.source) + "\"";
         json += "}";
-        return executeHttpPost(endpoint, json, "API", 2500);
+        return executeHttpPost(endpoint, apiKey, json, "API", 2500);
     }
 
     if (job.type == JOB_FULL_TELEMETRY) {
         String safeMsg = escapeJsonStr(job.message);
         String json = "{";
-        if (customApiKey.length() > 0) json += "\"api_key\":\"" + customApiKey + "\",";
+        if (safeKey.length() > 0) json += "\"api_key\":\"" + safeKey + "\",";
         json += "\"DID\":" + String(job.deviceId) + ",";
         json += "\"message_code\":" + String(job.alertIndex) + ",";
         json += "\"code\":\"" + String(job.emergencyCode) + "\",";
@@ -276,13 +281,13 @@ static bool processApiJob(const ApiJob& job) {
         json += "\"custom_msg\":\"" + safeMsg + "\",";
         json += "\"source\":\"LORA\"";
         json += "}";
-        return executeHttpPost(endpoint, json, "API EX", 2500);
+        return executeHttpPost(endpoint, apiKey, json, "API EX", 2500);
     }
 
     if (job.type == JOB_CHAT) {
         String safeMsg = escapeJsonStr(job.message);
         String json = "{";
-        if (customApiKey.length() > 0) json += "\"api_key\":\"" + customApiKey + "\",";
+        if (safeKey.length() > 0) json += "\"api_key\":\"" + safeKey + "\",";
         json += "\"DID\":" + String(job.deviceId) + ",";
         json += "\"message_code\":0,";
         json += "\"code\":\"M\",";
@@ -291,26 +296,26 @@ static bool processApiJob(const ApiJob& job) {
         json += "\"distance_km\":" + String(job.distanceKm, 2) + ",";
         json += "\"is_chat\":true,";
         json += "\"custom_msg\":\"" + safeMsg + "\",";
-        json += "\"source\":\"" + String(job.source) + "\"";
+        json += "\"source\":\"" + escapeJsonStr(job.source) + "\"";
         json += "}";
-        return executeHttpPost(endpoint, json, "API CHAT", 2500);
+        return executeHttpPost(endpoint, apiKey, json, "API CHAT", 2500);
     }
 
     if (job.type == JOB_DOWNLINK_ACK) {
         String ackUrl = API_DOWNLINK_ACK_ENDPOINT;
-        if (customApiEndpoint.indexOf("/API/Create/message.php") >= 0) {
-            String base = customApiEndpoint;
+        if (apiEndpoint.indexOf("/API/Create/message.php") >= 0) {
+            String base = apiEndpoint;
             base.replace("/API/Create/message.php", "/API/Update/command_status.php");
             ackUrl = base;
         }
         String json = "{";
-        if (customApiKey.length() > 0) json += "\"api_key\":\"" + customApiKey + "\",";
+        if (safeKey.length() > 0) json += "\"api_key\":\"" + safeKey + "\",";
         json += "\"command_id\":" + String(job.commandId) + ",";
         json += "\"rx_id\":" + String(DEVICE_ID) + ",";
-        json += "\"status\":\"" + String(job.status) + "\",";
+        json += "\"status\":\"" + escapeJsonStr(job.status) + "\",";
         json += "\"lora_tx_ok\":" + String(job.loraOk ? "true" : "false");
         json += "}";
-        return executeHttpPost(ackUrl, json, "API DOWNLINK ACK", 2500);
+        return executeHttpPost(ackUrl, apiKey, json, "API DOWNLINK ACK", 2500);
     }
 
     return false;

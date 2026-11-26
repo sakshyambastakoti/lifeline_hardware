@@ -48,13 +48,23 @@ bool parseLoRaPacket(int& deviceId, int& alertIndex, int& rssi) {
     if (packetSize == 0) return false;
     
     String data = "";
-    while (LoRa.available()) {
+    while (LoRa.available() && data.length() < 255) {
         data += (char)LoRa.read();
     }
+    while (LoRa.available()) {
+        (void)LoRa.read();
+    }
+    data.trim();
     
     rssi = LoRa.packetRssi();
     
     Serial.printf("[RX] Raw packet (%d bytes): '%s', RSSI: %d\n", packetSize, data.c_str(), rssi);
+
+    // Ignore downlink/control frames so other base stations never cause false alarms
+    if (data.startsWith("ACK") || data.startsWith("CMD") || data.startsWith("EVAC")) {
+        LoRa.receive();
+        return false;
+    }
     
     if (data.startsWith("TX")) {
         data = data.substring(2);
@@ -63,10 +73,16 @@ bool parseLoRaPacket(int& deviceId, int& alertIndex, int& rssi) {
     int comma = data.indexOf(',');
     if (comma <= 0) {
         Serial.println(F("[RX] Invalid packet format"));
+        LoRa.receive();
         return false;
     }
     
     deviceId = data.substring(0, comma).toInt();
+    if (deviceId <= 0) {
+        Serial.println(F("[RX] Invalid device ID"));
+        LoRa.receive();
+        return false;
+    }
     
     String alertPart = data.substring(comma + 1);
     alertPart.trim();
@@ -95,8 +111,11 @@ bool parseLoRaPacketExtended(FullTelemetryData& telemetry) {
     if (packetSize == 0) return false;
 
     String data = "";
-    while (LoRa.available()) {
+    while (LoRa.available() && data.length() < 255) {
         data += (char)LoRa.read();
+    }
+    while (LoRa.available()) {
+        (void)LoRa.read();
     }
     data.trim();
 
@@ -108,6 +127,12 @@ bool parseLoRaPacketExtended(FullTelemetryData& telemetry) {
 
     Serial.printf("[RX EX] Raw packet (%d bytes): '%s', RSSI: %d\n", packetSize, data.c_str(), telemetry.rssi);
 
+    // Ignore downlink/control frames (ACK/CMD/EVAC) so they never parse as false SOS alerts
+    if (data.startsWith("ACK") || data.startsWith("CMD") || data.startsWith("EVAC")) {
+        LoRa.receive();
+        return false;
+    }
+
     if (data.startsWith("TX")) {
         data = data.substring(2);
     }
@@ -116,6 +141,11 @@ bool parseLoRaPacketExtended(FullTelemetryData& telemetry) {
     if (data.indexOf(",CHAT,") != -1) {
         int chatComma = data.indexOf(",CHAT,");
         telemetry.deviceId = data.substring(0, chatComma).toInt();
+        if (telemetry.deviceId <= 0) {
+            Serial.println(F("[RX CHAT] Invalid device ID"));
+            LoRa.receive();
+            return false;
+        }
         telemetry.emergencyCode = 'M';
         telemetry.alertIndex = 0; // Highlight as emergency attention
         telemetry.isFullTelemetry = false;
@@ -148,6 +178,11 @@ bool parseLoRaPacketExtended(FullTelemetryData& telemetry) {
 
     // 1. Device ID
     telemetry.deviceId = data.substring(0, commaIndices[0]).toInt();
+    if (telemetry.deviceId <= 0) {
+        Serial.println(F("[RX EX] Invalid device ID"));
+        LoRa.receive();
+        return false;
+    }
 
     // 2. Emergency Code
     String codeStr = (tokenCount >= 1) ? data.substring(commaIndices[0] + 1, (tokenCount > 1) ? commaIndices[1] : data.length()) : "A";

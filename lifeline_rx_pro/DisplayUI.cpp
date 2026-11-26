@@ -265,13 +265,13 @@ void drawAlertScreen(int alertIndex, int rssi, float snr, float distanceKm, bool
     uint8_t priority = alertPriority[alertIndex];
     const char* nameShort = alertNamesShort[alertIndex];
     
-    // Row 0: [!] DELIVERY SOS [WiFi]
+    // Row 0: [!] DELIVERY SOS  [WiFi]
     lcd.setCursor(0, 0);
     lcd.write(4); // CGRAM 4: Warning glyph
     lcd.print(" ");
     
-    char nameBuf[13];
-    snprintf(nameBuf, sizeof(nameBuf), "%-12s", nameShort);
+    char nameBuf[14];
+    snprintf(nameBuf, sizeof(nameBuf), "%-13s", nameShort);
     lcd.print(nameBuf);
     
     lcd.setCursor(15, 0);
@@ -314,6 +314,34 @@ void drawAlertScreen(int deviceId, int alertIndex, int rssi) {
     lastDeviceId = deviceId;
     float dist = calculateDistanceKm(rssi, 0.0, 0.0);
     drawAlertScreen(alertIndex, rssi, lastSnr, dist, lastSentToWeb, true);
+}
+
+void redrawCurrentAlertScreen() {
+    int idx = (lastAlertIndex >= 0 && lastAlertIndex < ALERT_COUNT) ? lastAlertIndex : (ALERT_COUNT - 1);
+    const char* nameShort = alertNamesShort[idx];
+
+    lcd.setCursor(0, 0);
+    lcd.write(4);
+    lcd.print(" ");
+    char nameBuf[14];
+    snprintf(nameBuf, sizeof(nameBuf), "%-13s", nameShort);
+    lcd.print(nameBuf);
+    lcd.setCursor(15, 0);
+    lcd.write(lastSentToWeb ? 5 : 6);
+
+    char rssiStr[8];
+    snprintf(rssiStr, sizeof(rssiStr), "%ddB", lastRssi);
+    char snrStr[8];
+    formatSNR(lastSnr, snrStr, sizeof(snrStr));
+    char distStr[8];
+    formatDistance(lastDistanceKm, distStr, sizeof(distStr));
+
+    char row1[17];
+    snprintf(row1, sizeof(row1), "%-5s %-4s %5s", rssiStr, snrStr, distStr);
+    if (strlen(row1) > 16) {
+        snprintf(row1, sizeof(row1), "%s %s %s", rssiStr, snrStr, distStr);
+    }
+    printLCDLine(1, row1);
 }
 
 void updateAlertWebStatus(bool sentToWeb) {

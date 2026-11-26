@@ -7,6 +7,8 @@
 #include <Preferences.h>
 #include <Update.h>
 #include <ArduinoOTA.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 WebServer wifiServer(80);
 DNSServer dnsServer;
@@ -32,6 +34,41 @@ String customApiEndpoint = API_ENDPOINT;
 static bool routesConfigured = false;
 static bool stationServerStarted = false;
 static bool wifiEventsInitialized = false;
+static SemaphoreHandle_t apiConfigMutex = nullptr;
+static int currentFailoverIdx = 0;
+static unsigned long lastFailoverAttemptMs = 0;
+
+static void ensureApiConfigMutex() {
+    if (apiConfigMutex == nullptr) {
+        apiConfigMutex = xSemaphoreCreateMutex();
+    }
+}
+
+void getApiConfig(String& outKey, String& outEndpoint) {
+    ensureApiConfigMutex();
+    if (apiConfigMutex != nullptr) xSemaphoreTake(apiConfigMutex, portMAX_DELAY);
+    outKey = customApiKey;
+    outEndpoint = customApiEndpoint;
+    if (apiConfigMutex != nullptr) xSemaphoreGive(apiConfigMutex);
+}
+
+void setApiConfig(const String& key, const String& endpoint) {
+    ensureApiConfigMutex();
+    if (apiConfigMutex != nullptr) xSemaphoreTake(apiConfigMutex, portMAX_DELAY);
+    customApiKey = key;
+    customApiEndpoint = endpoint;
+    if (apiConfigMutex != nullptr) xSemaphoreGive(apiConfigMutex);
+}
+
+static String escapeHtmlAttr(const String& in) {
+    String out = in;
+    out.replace("&", "&amp;");
+    out.replace("'", "&#39;");
+    out.replace("\"", "&quot;");
+    out.replace("<", "&lt;");
+    out.replace(">", "&gt;");
+    return out;
+}
 
 static void onWiFiEvent(WiFiEvent_t event) {
     switch (event) {
@@ -72,22 +109,24 @@ static void setupServerRoutes();
 
 void loadAPICredentials() {
     preferences.begin("lifeline", true);
-    customApiKey = preferences.getString("api_key", "");
-    customApiEndpoint = preferences.getString("api_url", API_ENDPOINT);
+    String key = preferences.getString("api_key", "");
+    String ep = preferences.getString("api_url", API_ENDPOINT);
     preferences.end();
-    if (customApiKey.length() > 0) {
-        Serial.printf("[API] Loaded Custom API Key: %s...\n", customApiKey.substring(0, min(8, (int)customApiKey.length())).c_str());
+    if (ep.length() == 0) ep = API_ENDPOINT;
+    setApiConfig(key, ep);
+    if (key.length() > 0) {
+        Serial.printf("[API] Loaded Custom API Key: %s...\n", key.substring(0, min(8, (int)key.length())).c_str());
     }
-    Serial.printf("[API] Active Endpoint: %s\n", customApiEndpoint.c_str());
+    Serial.printf("[API] Active Endpoint: %s\n", ep.c_str());
 }
 
 void saveAPICredentials(const String& key, const String& endpoint) {
+    String safeEp = (endpoint.length() > 0) ? endpoint : String(API_ENDPOINT);
     preferences.begin("lifeline", false);
     preferences.putString("api_key", key);
-    preferences.putString("api_url", endpoint);
+    preferences.putString("api_url", safeEp);
     preferences.end();
-    customApiKey = key;
-    customApiEndpoint = endpoint;
+    setApiConfig(key, safeEp);
     Serial.println(F("[API] Saved custom API credentials to NVS."));
 }
 
@@ -275,17 +314,42 @@ void stopWiFiPortal() {
 
 static int buttonPressCount = 0;
 static unsigned long firstPressTime = 0;
+static bool lastRawButtonState = HIGH;
+static bool debouncedButtonState = HIGH;
+static unsigned long lastDebounceTime = 0;
+static bool waitForButtonRelease = false;
 
 void checkWiFiPortalButton() {
-    bool currentButtonState = digitalRead(WIFI_PORTAL_PIN);
+    bool rawState = digitalRead(WIFI_PORTAL_PIN);
+    unsigned long now = millis();
+
+    if (rawState != lastRawButtonState) {
+        lastDebounceTime = now;
+        lastRawButtonState = rawState;
+    }
+    if ((now - lastDebounceTime) >= 35) {
+        debouncedButtonState = rawState;
+    }
+
+    bool currentButtonState = debouncedButtonState;
+
+    // Wait for physical release after mode-switch trigger (e.g. 3-click Local OTA or 3s Portal)
+    if (waitForButtonRelease) {
+        if (currentButtonState == HIGH) {
+            waitForButtonRelease = false;
+            buttonPressed = false;
+        }
+        return;
+    }
     
     // If unit is currently in Local OTA mode, a single press exits OTA mode
     if (isLocalOTAModeActive()) {
         if (currentButtonState == LOW && !buttonPressed) {
             buttonPressed = true;
-            buttonPressStartTime = millis();
+            buttonPressStartTime = now;
         } else if (currentButtonState == HIGH && buttonPressed) {
             buttonPressed = false;
+            waitForButtonRelease = false;
             Serial.println(F("[BUTTON] Single Wi-Fi button press -> Exiting Local OTA Mode!"));
             stopLocalOTAMode();
             playSkipConfirmTone();
@@ -298,14 +362,14 @@ void checkWiFiPortalButton() {
     if (currentButtonState == LOW) { // Button on GPIO 14 active LOW
         if (!buttonPressed) {
             buttonPressed = true;
-            buttonPressStartTime = millis();
+            buttonPressStartTime = now;
             lastBeepSecond = -1;
             previousScreenBeforePress = currentScreen;
             
             // Multi-click detection (3 presses within 1.5 seconds)
-            if (buttonPressCount == 0 || millis() - firstPressTime > 1500) {
+            if (buttonPressCount == 0 || (now - firstPressTime) > 1500) {
                 buttonPressCount = 1;
-                firstPressTime = millis();
+                firstPressTime = now;
             } else {
                 buttonPressCount++;
             }
@@ -313,14 +377,19 @@ void checkWiFiPortalButton() {
             if (buttonPressCount >= 3) {
                 buttonPressCount = 0;
                 buttonPressed = false;
+                waitForButtonRelease = true;
                 Serial.println(F("[BUTTON] 3 Wi-Fi button presses detected -> Starting Local OTA Portal!"));
                 playPortalOpenTone();
                 startLocalOTAMode();
                 return;
             }
         } else {
-            unsigned long pressDuration = millis() - buttonPressStartTime;
+            unsigned long pressDuration = now - buttonPressStartTime;
             int secondsHeld = pressDuration / 1000;
+
+            if (pressDuration >= 500) {
+                buttonPressCount = 0; // Long hold cancels multi-click counter
+            }
             
             if (secondsHeld != lastBeepSecond && secondsHeld >= 1 && secondsHeld <= 3) {
                 lastBeepSecond = secondsHeld;
@@ -328,13 +397,15 @@ void checkWiFiPortalButton() {
             }
             
             int minCountdownMs = (previousScreenBeforePress == SCREEN_CUSTOM_MSG || hasActiveChatMessage) ? 450 : 150;
-            if (!portalActive && pressDuration >= minCountdownMs) {
+            if (!portalActive && pressDuration >= (unsigned long)minCountdownMs) {
                 currentScreen = SCREEN_COUNTDOWN;
                 drawProgressCountdownScreen(pressDuration, LONG_PRESS_DURATION);
             }
             
             if (pressDuration >= LONG_PRESS_DURATION) {
                 buttonPressed = false;
+                buttonPressCount = 0;
+                waitForButtonRelease = true;
                 
                 if (portalActive) {
                     stopWiFiPortal();
@@ -347,13 +418,13 @@ void checkWiFiPortalButton() {
     } else {
         if (buttonPressed) {
             buttonPressed = false;
-            unsigned long totalDuration = millis() - buttonPressStartTime;
+            unsigned long totalDuration = now - buttonPressStartTime;
             lastBeepSecond = -1;
             
             if (!portalActive) {
                 if (totalDuration < 1000) {
                     // Short press
-                    if (hasActiveChatMessage || previousScreenBeforePress == SCREEN_CUSTOM_MSG) {
+                    if (previousScreenBeforePress == SCREEN_CUSTOM_MSG || (hasActiveChatMessage && previousScreenBeforePress != SCREEN_ALERT)) {
                         currentScreen = SCREEN_CUSTOM_MSG;
                         scrollCurrentMessage();
                     } else if (previousScreenBeforePress == SCREEN_NO_WIFI) {
@@ -366,7 +437,7 @@ void checkWiFiPortalButton() {
                         drawIdleScreen();
                     } else if (previousScreenBeforePress == SCREEN_ALERT) {
                         currentScreen = SCREEN_ALERT;
-                        drawAlertScreen(lastDeviceId, lastAlertIndex, lastRssi);
+                        redrawCurrentAlertScreen();
                     }
                 } else {
                     // Pressed between 1s and 3s, released before 3s -> cancel countdown
@@ -378,11 +449,46 @@ void checkWiFiPortalButton() {
                     } else if (currentScreen == SCREEN_IDLE) {
                         drawIdleScreen();
                     } else if (currentScreen == SCREEN_ALERT) {
-                        drawAlertScreen(lastDeviceId, lastAlertIndex, lastRssi);
+                        redrawCurrentAlertScreen();
                     }
                 }
             }
         }
+    }
+}
+
+void handleWiFiFailover() {
+    if (portalActive || isLocalOTAModeActive() || currentScreen == SCREEN_BOOT) {
+        lastFailoverAttemptMs = 0;
+        return;
+    }
+    if (WiFi.status() == WL_CONNECTED) {
+        lastFailoverAttemptMs = 0;
+        return;
+    }
+    if (networkCount <= 1) {
+        return; // Single network handled automatically by WiFi.setAutoReconnect(true)
+    }
+
+    unsigned long now = millis();
+    if (lastFailoverAttemptMs == 0) {
+        lastFailoverAttemptMs = now;
+        return;
+    }
+
+    // Rotate to next stored backup Wi-Fi every 15 seconds if disconnected (100% non-blocking)
+    if (now - lastFailoverAttemptMs >= 15000) {
+        lastFailoverAttemptMs = now;
+        currentFailoverIdx = (currentFailoverIdx + 1) % networkCount;
+        activeSSID = storedNetworks[currentFailoverIdx].ssid;
+        Serial.printf("[WIFI FAILOVER] Switching background reconnect target to %d/%d: %s\n",
+                      currentFailoverIdx + 1, networkCount, activeSSID.c_str());
+        WiFi.mode(WIFI_STA);
+        WiFi.setAutoReconnect(true);
+        WiFi.setSleep(false);
+        WiFi.disconnect(false);
+        WiFi.begin(storedNetworks[currentFailoverIdx].ssid.c_str(),
+                   storedNetworks[currentFailoverIdx].password.c_str());
     }
 }
 
@@ -542,8 +648,8 @@ static String getPortalHTML() {
 
     for (int i = 0; i < 3; i++) {
         String numStr = String(i + 1);
-        String currentS = (i < networkCount) ? storedNetworks[i].ssid : "";
-        String currentP = (i < networkCount) ? storedNetworks[i].password : "";
+        String currentS = (i < networkCount) ? escapeHtmlAttr(storedNetworks[i].ssid) : "";
+        String currentP = (i < networkCount) ? escapeHtmlAttr(storedNetworks[i].password) : "";
         html += "<div class='wifi-slot'>";
         html += "<div class='wifi-head'><span>" + String(i + 1) + ". " + (i == 0 ? "PRIMARY" : "BACKUP " + String(i)) + "</span><span>SLOT " + numStr + "</span></div>";
         html += "<div class='slot-row'>";
@@ -551,6 +657,9 @@ static String getPortalHTML() {
         html += "<input type='password' class='input-box' name='pass" + numStr + "' placeholder='Password' value='" + currentP + "'>";
         html += "</div></div>";
     }
+
+    String curApiKey, curApiEndpoint;
+    getApiConfig(curApiKey, curApiEndpoint);
 
     html += F(
         "<button type='submit' class='btn-action'>SAVE &amp; RECONNECT &rarr;</button>"
@@ -562,13 +671,13 @@ static String getPortalHTML() {
         "<label>REST API Endpoint URL</label>"
         "<input type='text' class='input-box' name='api_url' value='"
     );
-    html += (customApiEndpoint.length() > 0 ? customApiEndpoint : API_ENDPOINT);
+    html += escapeHtmlAttr(curApiEndpoint.length() > 0 ? curApiEndpoint : String(API_ENDPOINT));
     html += F(
         "' placeholder='https://...'>"
         "<label>API Secret / Key</label>"
         "<input type='password' class='input-box' name='api_key' value='"
     );
-    html += customApiKey;
+    html += escapeHtmlAttr(curApiKey);
     html += F(
         "' placeholder='Bearer / Token'>"
         "<button type='submit' class='btn-action'>SAVE API CONFIG &rarr;</button>"
@@ -777,8 +886,8 @@ static void handleAPISave() {
             "code{background:var(--bg-1);padding:6px 10px;border:1px solid var(--border);color:#67e8f9;display:block;margin:6px 0 12px;word-break:break-all;font-family:monospace;font-size:11px;}"
             ".btn{display:inline-block;margin-top:20px;padding:12px 24px;background:#fff;color:#000;text-decoration:none;font-weight:700;font-family:monospace;font-size:11px;letter-spacing:1px;border-radius:var(--radius-btn);text-transform:uppercase;}</style></head><body>";
     html += "<div class='card'><h2>API SETTINGS COMMITTED</h2>";
-    html += "<p>Ingestion Endpoint URL:</p><code>" + newUrl + "</code>";
-    html += "<p>Authentication Secret:</p><code>" + (newKey.length() > 0 ? newKey : "(None / Cleared)") + "</code>";
+    html += "<p>Ingestion Endpoint URL:</p><code>" + escapeHtmlAttr(newUrl) + "</code>";
+    html += "<p>Authentication Secret:</p><code>" + (newKey.length() > 0 ? String("(Configured)") : String("(None / Cleared)")) + "</code>";
     html += "<a class='btn' href='/'>RETURN TO COMMAND CONSOLE</a></div></body></html>";
     
     wifiServer.send(200, "text/html", html);
@@ -894,11 +1003,20 @@ static void setupServerRoutes() {
         wifiServer.sendHeader("Connection", "close");
         if (Update.hasError()) {
             wifiServer.send(500, "text/plain", "FAIL: Flash Error");
+            Update.abort();
+            delay(1500);
+            if (!portalActive) {
+                currentScreen = SCREEN_IDLE;
+                drawIdleScreen();
+            } else {
+                currentScreen = SCREEN_PORTAL;
+                drawWiFiPortalScreen();
+            }
         } else {
             wifiServer.send(200, "text/plain", "SUCCESS");
+            delay(1000);
+            ESP.restart();
         }
-        delay(1000);
-        ESP.restart();
     }, []() {
         HTTPUpload& upload = wifiServer.upload();
         if (upload.status == UPLOAD_FILE_START) {

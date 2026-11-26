@@ -30,6 +30,9 @@ void loadAPICredentials();
 void saveAPICredentials(const String& key, const String& endpoint);
 
 void initWiFiEvents();
+void handleWiFiFailover();
+void getApiConfig(String& outKey, String& outEndpoint);
+void setApiConfig(const String& key, const String& endpoint);
 bool connectToWiFi();
 bool connectToWiFiSilent();
 void startWiFiPortal();

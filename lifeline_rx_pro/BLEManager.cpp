@@ -1,13 +1,16 @@
 #include "BLEManager.h"
 #include <NimBLEDevice.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 static NimBLEServer* pServer = nullptr;
 static NimBLECharacteristic* pTxCharacteristic = nullptr;
 static NimBLECharacteristic* pRxCharacteristic = nullptr;
 
-static bool deviceConnected = false;
+static volatile bool deviceConnected = false;
 static bool oldDeviceConnected = false;
 
+static SemaphoreHandle_t bleCmdMutex = nullptr;
 static bool hasPendingReplyFlag = false;
 static int pendingReplyDevId = 0;
 static String pendingReplyAction = "";
@@ -19,36 +22,56 @@ static String pendingEvacMsg = "";
 static bool hasPendingChatFlag = false;
 static String pendingChatMsg = "";
 
+static void lockBleCmd() {
+    if (bleCmdMutex != nullptr) xSemaphoreTake(bleCmdMutex, portMAX_DELAY);
+}
+
+static void unlockBleCmd() {
+    if (bleCmdMutex != nullptr) xSemaphoreGive(bleCmdMutex);
+}
+
 void processIncomingBaseCommand(const String& cmd) {
     if (cmd.startsWith("REPLY:") || cmd.startsWith("CMD:")) {
         // Format: REPLY:<devId>,<action>,<message>
         String payload = cmd.substring(cmd.indexOf(':') + 1);
         int c1 = payload.indexOf(',');
         if (c1 > 0) {
-            pendingReplyDevId = payload.substring(0, c1).toInt();
+            int devId = payload.substring(0, c1).toInt();
             String rem = payload.substring(c1 + 1);
             int c2 = rem.indexOf(',');
+            String action, msg;
             if (c2 > 0) {
-                pendingReplyAction = rem.substring(0, c2);
-                pendingReplyMsg = rem.substring(c2 + 1);
+                action = rem.substring(0, c2);
+                msg = rem.substring(c2 + 1);
             } else {
-                pendingReplyAction = "DISPATCHED";
-                pendingReplyMsg = rem;
+                action = "DISPATCHED";
+                msg = rem;
             }
+            lockBleCmd();
+            pendingReplyDevId = devId;
+            pendingReplyAction = action;
+            pendingReplyMsg = msg;
             hasPendingReplyFlag = true;
+            unlockBleCmd();
             Serial.printf("[BASE CMD] Queued Reply to Dev #%d: Action=%s, Msg=%s\n",
-                          pendingReplyDevId, pendingReplyAction.c_str(), pendingReplyMsg.c_str());
+                          devId, action.c_str(), msg.c_str());
         }
     } else if (cmd.startsWith("EVAC:")) {
-        pendingEvacMsg = cmd.substring(5);
-        pendingEvacMsg.trim();
+        String evac = cmd.substring(5);
+        evac.trim();
+        lockBleCmd();
+        pendingEvacMsg = evac;
         hasPendingEvacFlag = true;
-        Serial.printf("[BASE CMD] Queued Broadcast EVAC: '%s'\n", pendingEvacMsg.c_str());
+        unlockBleCmd();
+        Serial.printf("[BASE CMD] Queued Broadcast EVAC: '%s'\n", evac.c_str());
     } else if (cmd.startsWith("MSG:") || cmd.startsWith("CHAT:")) {
-        pendingChatMsg = cmd.substring(cmd.indexOf(':') + 1);
-        pendingChatMsg.trim();
+        String chat = cmd.substring(cmd.indexOf(':') + 1);
+        chat.trim();
+        lockBleCmd();
+        pendingChatMsg = chat;
         hasPendingChatFlag = true;
-        Serial.printf("[BASE CMD] Queued Custom BLE Message: '%s'\n", pendingChatMsg.c_str());
+        unlockBleCmd();
+        Serial.printf("[BASE CMD] Queued Custom BLE Message: '%s'\n", chat.c_str());
     } else if (cmd.equalsIgnoreCase("STATUS") || cmd.equalsIgnoreCase("PING")) {
         notifyBLEStatus();
     } else {
@@ -83,6 +106,9 @@ class RxCallbacks : public NimBLECharacteristicCallbacks {
 
 void initBLE() {
     Serial.println(F("[BLE INIT] Starting LifeLine-RX-Base..."));
+    if (bleCmdMutex == nullptr) {
+        bleCmdMutex = xSemaphoreCreateMutex();
+    }
     NimBLEDevice::init("LifeLine-RX-Base");
     NimBLEDevice::setPower(ESP_PWR_LVL_P9);
 
@@ -165,30 +191,47 @@ void notifyBLETelemetry(int devId, float temp, float hum, double lat, double lon
 }
 
 bool hasPendingBLEReply() {
-    return hasPendingReplyFlag;
+    lockBleCmd();
+    bool flag = hasPendingReplyFlag;
+    unlockBleCmd();
+    return flag;
 }
 
 void getPendingBLEReply(int& devId, String& action, String& message) {
+    lockBleCmd();
     hasPendingReplyFlag = false;
     devId = pendingReplyDevId;
     action = pendingReplyAction;
     message = pendingReplyMsg;
+    unlockBleCmd();
 }
 
 bool hasPendingBLEEvac() {
-    return hasPendingEvacFlag;
+    lockBleCmd();
+    bool flag = hasPendingEvacFlag;
+    unlockBleCmd();
+    return flag;
 }
 
 String getPendingBLEEvacMessage() {
+    lockBleCmd();
     hasPendingEvacFlag = false;
-    return pendingEvacMsg;
+    String msg = pendingEvacMsg;
+    unlockBleCmd();
+    return msg;
 }
 
 bool hasPendingBLEChat() {
-    return hasPendingChatFlag;
+    lockBleCmd();
+    bool flag = hasPendingChatFlag;
+    unlockBleCmd();
+    return flag;
 }
 
 String getPendingBLEChatMessage() {
+    lockBleCmd();
     hasPendingChatFlag = false;
-    return pendingChatMsg;
+    String msg = pendingChatMsg;
+    unlockBleCmd();
+    return msg;
 }
