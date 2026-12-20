@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YSS-2026 Poster — CSAI 01 — LifeLine</title>
+  <style>
+    @page {
+      size: 80cm 100cm;
+      margin: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 80cm;
+      height: 100cm;
+      overflow: hidden;
+      background: #FFFFFF;
+      color: #0F172A;
+      font-family: "Times New Roman", Times, serif;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .poster-page {
+      position: relative;
+      width: 80cm;
+      height: 100cm;
+      background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* =========================================================================
+       TOP HEADER — NCE DARK ARCHITECTURAL GRID + CURVED WAVE + YSS-2026 SPEC
+       ========================================================================= */
+    .poster-header {
+      position: relative;
+      width: 80cm;
+      height: 14.3cm;
+      background-color: #090B0F;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.065) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.065) 1px, transparent 1px);
+      background-size: 1.6cm 1.6cm;
+      color: #FFFFFF;
+      padding: 0.65cm 1.8cm 1.5cm 1.8cm;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.3cm;
+      flex-shrink: 0;
+    }
+
+    .header-wave {
+      position: absolute;
+      left: 0;
+      bottom: -1px;
+      width: 80cm;
+      height: 1.2cm;
+      display: block;
+      z-index: 3;
+    }
+
+    .header-left {
+      width: 9.8cm;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      z-index: 2;
+    }
+
+    .logo-card {
+      background: #FFFFFF;
+      border-radius: 0.4cm;
+      padding: 0.35cm;
+      border: 0.08cm solid #F59E0B;
+      box-shadow: 0 0.2cm 0.6cm rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .logo-card.college {
+      width: 9.5cm;
+      height: 9.5cm;
+    }
+
+    .logo-card img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .header-center {
+      flex: 1;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.2cm;
+      z-index: 2;
+      padding: 0 0.3cm;
+    }
+
+    .summit-banner {
+      font-size: 30pt;
+      font-weight: 700;
+      letter-spacing: 0.04cm;
+      color: #FBBF24;
+      text-transform: uppercase;
+      line-height: 1.12;
+    }
+
+    .project-title {
+      font-size: 38pt;
+      font-weight: 700;
+      color: #FFFFFF;
+      line-height: 1.15;
+      max-width: 53cm;
+    }
+
+    .authors-line {
+      font-size: 26pt;
+      font-weight: 700;
+      color: #F8FAFC;
+      line-height: 1.2;
+      margin-top: 0.04cm;
+    }
+
+    .affiliation-line {
+      font-size: 25pt;
+      font-style: italic;
+      color: #E2E8F0;
+      line-height: 1.2;
+    }
+
+    .meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.7cm;
+      flex-wrap: wrap;
+      margin-top: 0.04cm;
+    }
+
+    .email-line {
+      font-size: 25pt;
+      font-style: italic;
+      color: #CBD5E1;
+      line-height: 1.18;
+    }
+
+    .category-badge {
+      background: rgba(245, 158, 11, 0.16);
+      border: 0.06cm solid #F59E0B;
+      color: #FDE68A;
+      font-size: 25pt;
+      font-weight: 700;
+      padding: 0.1cm 0.5cm;
+      border-radius: 0.24cm;
+      line-height: 1.18;
+    }
+
+    .header-right {
+      width: 9.8cm;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35cm;
+      flex-shrink: 0;
+      z-index: 2;
+    }
+
+    .logo-card.yss {
+      width: 7.7cm;
+      height: 7.7cm;
+      padding: 0.25cm;
+    }
+
+    .poster-no-box {
+      width: 9.5cm;
+      background: #1E293B;
+      border: 0.08cm solid #F59E0B;
+      border-radius: 0.3cm;
+      padding: 0.15cm 0.3cm;
+      text-align: center;
+      box-shadow: 0 0.2cm 0.5cm rgba(0, 0, 0, 0.4);
+    }
+
+    .poster-no-label {
+      font-size: 18pt;
+      color: #CBD5E1;
+      text-transform: uppercase;
+      letter-spacing: 0.04cm;
+      line-height: 1.08;
+    }
+
+    .poster-no-code {
+      font-size: 30pt;
+      font-weight: 700;
+      color: #FBBF24;
+      letter-spacing: 0.06cm;
+      line-height: 1.12;
+    }
+
+    /* =========================================================================
+       POSTER BODY — 2-COLUMN YSS TEMPLATE + NCE WHITE/WATERMARK/ACCENT THEME
+       ========================================================================= */
+    .poster-body {
+      position: relative;
+      height: 85.05cm;
+      width: 80cm;
+      padding: 0.45cm 1.8cm 0.55cm 1.8cm;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2.0cm;
+      background: #FFFFFF;
+    }
+
+    /* Center Vertical Divider */
+    .poster-body::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 0.35cm;
+      bottom: 0.55cm;
+      width: 0.07cm;
+      background: #1E293B;
+      transform: translateX(-50%);
+      z-index: 2;
+    }
+
+    /* Subtle Watermarks (matching NCE PDF motif) */
+    .watermark-left {
+      position: absolute;
+      left: 3.2cm;
+      bottom: 4.5cm;
+      width: 30cm;
+      opacity: 0.04;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .watermark-right {
+      position: absolute;
+      right: 3.2cm;
+      top: 24cm;
+      width: 30cm;
+      opacity: 0.04;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .col {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      height: 100%;
+      gap: 0.48cm;
+    }
+
+    .section-block {
+      display: flex;
+      flex-direction: column;
+      gap: 0.28cm;
+    }
+
+    .section-divider {
+      width: 100%;
+      height: 0.05cm;
+      background: #CBD5E1;
+      margin: 0.04cm 0;
+    }
+
+    /* Signature NCE Section Header: Amber Bar + Black Pill Box */
+    .section-header {
+      display: flex;
+      align-items: stretch;
+      gap: 0.32cm;
+    }
+
+    .accent-bar {
+      width: 0.34cm;
+      background: #F59E0B;
+      border-radius: 0.14cm;
+      flex-shrink: 0;
+    }
+
+    .section-pill {
+      background: #0B0D12;
+      color: #FFFFFF;
+      font-size: 30pt;
+      font-weight: 700;
+      padding: 0.18cm 0.62cm;
+      border-radius: 0.22cm;
+      letter-spacing: 0.03cm;
+      line-height: 1.15;
+      text-transform: uppercase;
+      display: inline-block;
+    }
+
+    /* YSS Mandatory Body Text: Times New Roman, >=25pt, Justified, 1.5 Line Spacing */
+    .body-text {
+      font-size: 25pt;
+      line-height: 1.5;
+      text-align: justify;
+      color: #111827;
+    }
+
+    .bullet-list {
+      list-style: disc;
+      padding-left: 1.0cm;
+      display: flex;
+      flex-direction: column;
+      gap: 0.14cm;
+    }
+
+    .bullet-list li {
+      font-size: 25pt;
+      line-height: 1.5;
+      text-align: justify;
+      color: #111827;
+    }
+
+    /* Figures & Photos */
+    .figure-card {
+      background: #F8FAFC;
+      border: 0.06cm solid #CBD5E1;
+      border-radius: 0.28cm;
+      padding: 0.3cm;
+      display: flex;
+      flex-direction: column;
+      gap: 0.22cm;
+    }
+
+    .figure-caption {
+      font-size: 24pt;
+      line-height: 1.32;
+      color: #0F172A;
+      text-align: justify;
+    }
+
+    .figure-caption strong {
+      color: #0B0D12;
+    }
+
+    /* Figure 1: Hero Photo + Triage Matrix Side Panel (zero dead white space) */
+    .hero-split {
+      display: grid;
+      grid-template-columns: 23.6cm 1fr;
+      gap: 0.35cm;
+      align-items: stretch;
+    }
+
+    .hero-photo-wrap {
+      width: 100%;
+      height: 17.6cm;
+      border-radius: 0.2cm;
+      overflow: hidden;
+      background: #F3F4F6;
+      border: 0.04cm solid #CBD5E1;
+    }
+
+    .hero-photo-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+    }
+
+    .triage-matrix-panel {
+      background: #0B0D12;
+      color: #FFFFFF;
+      border-radius: 0.2cm;
+      padding: 0.32cm 0.34cm;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border: 0.05cm solid #334155;
+    }
+
+    .triage-panel-title {
+      font-size: 22pt;
+      font-weight: 700;
+      color: #FBBF24;
+      text-transform: uppercase;
+      border-bottom: 0.04cm solid #334155;
+      padding-bottom: 0.14cm;
+      text-align: center;
+      line-height: 1.2;
+    }
+
+    .triage-tier {
+      border-radius: 0.14cm;
+      padding: 0.16cm 0.22cm;
+      display: flex;
+      flex-direction: column;
+      gap: 0.05cm;
+    }
+
+    .tier-crit { background: rgba(220, 38, 38, 0.22); border-left: 0.14cm solid #EF4444; }
+    .tier-high { background: rgba(245, 158, 11, 0.2); border-left: 0.14cm solid #F59E0B; }
+    .tier-med  { background: rgba(56, 189, 248, 0.18); border-left: 0.14cm solid #38BDF8; }
+    .tier-ok   { background: rgba(34, 197, 94, 0.2); border-left: 0.14cm solid #22C55E; }
+
+    .tier-head {
+      font-size: 20pt;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+
+    .tier-items {
+      font-size: 18pt;
+      color: #E2E8F0;
+      line-height: 1.2;
+    }
+
+    /* Figure 2: 3-Panel Hardware Gallery (exact 3:4 aspect fit) */
+    .photo-trio {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 0.34cm;
+    }
+
+    .photo-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.12cm;
+      background: #FFFFFF;
+      border: 0.04cm solid #CBD5E1;
+      border-radius: 0.2cm;
+      padding: 0.16cm;
+    }
+
+    .photo-panel-img {
+      width: 100%;
+      height: 14.8cm;
+      overflow: hidden;
+      border-radius: 0.14cm;
+      background: #F4F4F5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .photo-panel-img img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+    }
+
+    .photo-sublabel {
+      font-size: 20pt;
+      font-weight: 700;
+      color: #0B0D12;
+      text-align: center;
+      line-height: 1.2;
+    }
+
+    /* Figure 5: Portal & Field Results Row */
+    .results-visual-grid {
+      display: grid;
+      grid-template-columns: 1.38fr 0.62fr;
+      gap: 0.36cm;
+      align-items: stretch;
+    }
+
+    .portal-shot {
+      width: 100%;
+      height: 16.0cm;
+      border: 0.04cm solid #CBD5E1;
+      border-radius: 0.2cm;
+      overflow: hidden;
+      background: #FFFFFF;
+    }
+
+    .portal-shot img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+    }
+
+    .field-shot {
+      width: 100%;
+      height: 16.0cm;
+      border: 0.04cm solid #CBD5E1;
+      border-radius: 0.2cm;
+      overflow: hidden;
+      background: #FFFFFF;
+    }
+
+    .field-shot img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 45%;
+      display: block;
+    }
+
+    /* Benchmark Table inside Results */
+    .bench-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 23pt;
+      line-height: 1.25;
+      background: #FFFFFF;
+    }
+
+    .bench-table th {
+      background: #0B0D12;
+      color: #FFFFFF;
+      font-weight: 700;
+      padding: 0.18cm 0.24cm;
+      text-align: left;
+      border: 0.04cm solid #334155;
+    }
+
+    .bench-table td {
+      padding: 0.18cm 0.24cm;
+      border: 0.04cm solid #CBD5E1;
+      color: #0F172A;
+    }
+
+    .bench-table tr.highlight-row td {
+      background: #FEF3C7;
+      font-weight: 700;
+    }
+
+    /* References list */
+    .ref-list {
+      padding-left: 0.95cm;
+      display: flex;
+      flex-direction: column;
+      gap: 0.08cm;
+    }
+
+    .ref-list li {
+      font-size: 25pt;
+      line-height: 1.45;
+      text-align: justify;
+      color: #1E293B;
+    }
+
+    /* Bottom footer accent strip */
+    .poster-footer {
+      width: 80cm;
+      height: 0.65cm;
+      background: #090B0F;
+      border-top: 0.1cm solid #F59E0B;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 1.8cm;
+      color: #E2E8F0;
+      font-size: 18pt;
+      flex-shrink: 0;
+      z-index: 4;
+    }
+  </style>
+</head>
+<body>
+  <div class="poster-page">
+    <!-- =======================================================================
+         TOP HEADER (NCE DARK GRID + WAVE + YSS-2026 TEMPLATE REQUIREMENTS)
+         ======================================================================= -->
+    <header class="poster-header">
+      <div class="header-left">
+        <div class="logo-card college">
+          <img src="logo/kmss.png" alt="Kathmandu Model Secondary School Logo" />
+        </div>
+      </div>
+
+      <div class="header-center">
+        <div class="summit-banner">11<sup>th</sup> Young Scientists Summit (YSS-2026)</div>
+        <h1 class="project-title">
+          LifeLine: An Off-Grid LoRa&ndash;BLE Emergency Communication and Intelligent Triage System for Remote Region
+        </h1>
+        <div class="authors-line">
+          Sakshyam Bastakoti, Zenith Kandel and Prajwal Shah*
+        </div>
+        <div class="affiliation-line">
+          Kathmandu Model Secondary School, Bagbazar, Kathmandu
+        </div>
+        <div class="meta-row">
+          <span class="email-line">Contact E-mail: sakshyamxeetri@gmail.com</span>
+          <span class="category-badge">Category: Computer Science and Artificial Intelligence</span>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="logo-card yss">
+          <img src="logo/yssLogo.jpg" alt="YSS-2026 Logo" />
+        </div>
+        <div class="poster-no-box">
+          <div class="poster-no-label">Poster No</div>
+          <div class="poster-no-code">CSAI 01</div>
+        </div>
+      </div>
+
+      <!-- Curved white wave transition matching NCE design theme -->
+      <svg class="header-wave" viewBox="0 0 3200 70" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M0,45 Q800,0 1600,32 T3200,26 L3200,70 L0,70 Z" fill="#FFFFFF" />
+      </svg>
+    </header>
+
+    <!-- =======================================================================
+         MAIN TWO-COLUMN POSTER BODY
+         ======================================================================= -->
+    <main class="poster-body">
+      <img class="watermark-left" src="logo/lifelinelogo.jpg" alt="" />
+      <img class="watermark-right" src="logo/lifelinelogo.jpg" alt="" />
+
+      <!-- ======================== LEFT COLUMN ======================== -->
+      <div class="col">
+        <!-- SECTION 1: BACKGROUND / INTRODUCTION -->
+        <section class="section-block">
+          <div class="section-header">
+            <div class="accent-bar"></div>
+            <h2 class="section-pill">Background / Introduction</h2>
+          </div>
+
+          <p class="body-text">
+            Remote mountainous settlements in Nepal frequently lack cellular coverage during earthquakes, landslides, floods, and medical crises, while satellite communicators remain cost-prohibitive. <strong>LifeLine</strong> bridges this gap with a low-cost, zero-infrastructure LoRa&ndash;BLE emergency communication and edge triage system engineered to deliver prioritized distress alerts to rescue authorities.
+          </p>
+
+          <ul class="bullet-list">
+            <li><strong>Objective 1:</strong> Establish Sub-GHz 433 MHz two-way LoRa distress signaling across mountain valleys without cellular towers or internet.</li>
+            <li><strong>Objective 2:</strong> Enable edge sensor fusion and intelligent triage classification (Codes A&ndash;O) with closed-loop delivery ACK and BLE smartphone pairing.</li>
+          </ul>
+
+          <figure class="figure-card">
+            <div class="hero-split">
+              <div class="hero-photo-wrap">
+                <img src="productiamge/lifeline.jpg" alt="LifeLine RX Pro Base Station and TX Pro Field Handheld" />
+              </div>
+              <div class="triage-matrix-panel">
+                <div class="triage-panel-title">15-Code Triage Tiers</div>
+                <div class="triage-tier tier-crit">
+                  <div class="tier-head" style="color:#FCA5A5;">CRITICAL (A&ndash;C, E, G)</div>
+                  <div class="tier-items">SOS, Labor, Heli Rescue, Oxygen, Blood</div>
+                </div>
+                <div class="triage-tier tier-high">
+                  <div class="tier-head" style="color:#FDE68A;">HIGH (F, H, K, M)</div>
+                  <div class="tier-items">Trauma, Altitude AMS, Outbreak, Landslide</div>
+                </div>
+                <div class="triage-tier tier-med">
+                  <div class="tier-head" style="color:#BAE6FD;">MEDIUM (D, I, J, L, N)</div>
+                  <div class="tier-items">Medicine, Food, Water, Shelter, Doctor</div>
+                </div>
+                <div class="triage-tier tier-ok">
+                  <div class="tier-head" style="color:#BBF7D0;">NOMINAL (O)</div>
+                  <div class="tier-items">Status OK / All Safe Check-in</div>
+                </div>
+              </div>
+            </div>
+            <figcaption class="figure-caption">
+              <strong>Figure 1: LifeLine Hardware Ecosystem &amp; Triage Taxonomy.</strong> Left: <em>RX Pro</em> Base Station (16&times;2 LCD, siren, QR portal) and <em>TX Pro</em> Field Handheld (2.8&Prime; TFT, 4&times;4 keypad, BLE NUS). Right: Priority-tiered alert coding (A&ndash;O).
+            </figcaption>
+          </figure>
+        </section>
+
+        <div class="section-divider"></div>
+
+        <!-- SECTION 2: MATERIAL AND METHODS -->
+        <section class="section-block">
+          <div class="section-header">
+            <div class="accent-bar"></div>
+            <h2 class="section-pill">Material and Methods</h2>
+          </div>
+
+          <p class="body-text">
+            Each node pairs an ESP32 MCU with an SX1278 transceiver (433 MHz, SF12, BW 125 kHz, CR 4/8, +18 dBm). The Sensor Processing Unit (SPU) fuses NEO-6M GPS, MPU-6050 IMU (10-sample moving average), MQ-135 gas, and DHT data into Node Health and Risk scores, sending 48-byte CRC-16 frames with Time-Division Duplex ACK verification.
+          </p>
+
+          <figure class="figure-card">
+            <div class="photo-trio">
+              <div class="photo-panel">
+                <div class="photo-panel-img">
+                  <img src="productiamge/fornt_view_tx.jpg" alt="LifeLine TX Pro Front View" />
+                </div>
+                <div class="photo-sublabel">TX Pro: Handheld &amp; UI</div>
+              </div>
+              <div class="photo-panel">
+                <div class="photo-panel-img">
+                  <img src="productiamge/front_view.jpg" alt="LifeLine RX Pro Front View" />
+                </div>
+                <div class="photo-sublabel">RX Pro: Base Gateway</div>
+              </div>
+              <div class="photo-panel">
+                <div class="photo-panel-img">
+                  <img src="productiamge/sideway_rx.jpg" alt="LifeLine RX Pro Side Profile" />
+                </div>
+                <div class="photo-sublabel">RX Pro: Enclosure &amp; RF</div>
+              </div>
+            </div>
+            <figcaption class="figure-caption">
+              <strong>Figure 2: Hardware Subsystems.</strong> Tactile TX Pro handheld displaying priority alert menus alongside the RX Pro gateway performing continuous 433 MHz listening, BLE relay, and HTTPS cloud ingestion.
+            </figcaption>
+          </figure>
+
+          <figure class="figure-card">
+            <svg viewBox="0 0 1320 315" width="100%" xmlns="http://www.w3.org/2000/svg" style="display:block; background:#FFFFFF; border-radius:8px;">
+              <!-- Step 1 -->
+              <circle cx="155" cy="36" r="24" fill="#4D7C0F" />
+              <text x="155" y="45" text-anchor="middle" fill="#FFFFFF" font-family="Times New Roman, serif" font-size="27" font-weight="bold">1</text>
+              <rect x="18" y="72" width="274" height="228" rx="14" fill="#F8FAFC" stroke="#0F172A" stroke-width="3" />
+              <text x="155" y="110" text-anchor="middle" fill="#0B0D12" font-family="Times New Roman, serif" font-size="24" font-weight="bold">FIELD INPUT &amp; BLE</text>
+              <text x="155" y="146" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">TX Pro 4x4 Keypad</text>
+              <text x="155" y="178" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">+ SPU (GPS, IMU, Gas)</text>
+              <text x="155" y="210" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">+ Phone BLE NUS</text>
+              <rect x="38" y="232" width="234" height="50" rx="8" fill="#FEF3C7" stroke="#F59E0B" stroke-width="2" />
+              <text x="155" y="264" text-anchor="middle" fill="#92400E" font-family="Times New Roman, serif" font-size="21" font-weight="bold">Edge Triage Scoring</text>
+
+              <!-- Arrow 1->2 -->
+              <line x1="298" y1="186" x2="342" y2="186" stroke="#0F172A" stroke-width="4" />
+              <polygon points="340,175 358,186 340,197" fill="#0F172A" />
+
+              <!-- Step 2 -->
+              <circle cx="495" cy="36" r="24" fill="#4D7C0F" />
+              <text x="495" y="45" text-anchor="middle" fill="#FFFFFF" font-family="Times New Roman, serif" font-size="27" font-weight="bold">2</text>
+              <rect x="362" y="72" width="266" height="228" rx="14" fill="#F8FAFC" stroke="#0F172A" stroke-width="3" />
+              <text x="495" y="110" text-anchor="middle" fill="#0B0D12" font-family="Times New Roman, serif" font-size="24" font-weight="bold">LORA 433 MHz LINK</text>
+              <text x="495" y="146" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">SF12 | BW 125 kHz</text>
+              <text x="495" y="178" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">CR 4/8 | +18 dBm TX</text>
+              <text x="495" y="210" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">48-B CRC-16 Frame</text>
+              <rect x="382" y="232" width="226" height="50" rx="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="2" />
+              <text x="495" y="264" text-anchor="middle" fill="#075985" font-family="Times New Roman, serif" font-size="21" font-weight="bold">170.3 dB Link Budget</text>
+
+              <!-- Arrow 2->3 -->
+              <line x1="634" y1="170" x2="682" y2="170" stroke="#0F172A" stroke-width="4" />
+              <polygon points="680,159 698,170 680,181" fill="#0F172A" />
+              <line x1="696" y1="205" x2="648" y2="205" stroke="#B45309" stroke-width="4" stroke-dasharray="8,5" />
+              <polygon points="650,194 632,205 650,216" fill="#B45309" />
+              <text x="665" y="244" text-anchor="middle" fill="#B45309" font-family="Times New Roman, serif" font-size="20" font-weight="bold">ACK</text>
+
+              <!-- Step 3 -->
+              <circle cx="835" cy="36" r="24" fill="#4D7C0F" />
+              <text x="835" y="45" text-anchor="middle" fill="#FFFFFF" font-family="Times New Roman, serif" font-size="27" font-weight="bold">3</text>
+              <rect x="702" y="72" width="266" height="228" rx="14" fill="#F8FAFC" stroke="#0F172A" stroke-width="3" />
+              <text x="835" y="110" text-anchor="middle" fill="#0B0D12" font-family="Times New Roman, serif" font-size="24" font-weight="bold">RX PRO BASE HUB</text>
+              <text x="835" y="146" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">CRC Verify &amp; Siren</text>
+              <text x="835" y="178" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">16x2 LCD + RSSI/SNR</text>
+              <text x="835" y="210" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">BLE Commander Sync</text>
+              <rect x="722" y="232" width="226" height="50" rx="8" fill="#DCFCE7" stroke="#15803D" stroke-width="2" />
+              <text x="835" y="264" text-anchor="middle" fill="#166534" font-family="Times New Roman, serif" font-size="21" font-weight="bold">2-Way TDD ACK</text>
+
+              <!-- Arrow 3->4 -->
+              <line x1="974" y1="186" x2="1018" y2="186" stroke="#0F172A" stroke-width="4" />
+              <polygon points="1016,175 1034,186 1016,197" fill="#0F172A" />
+
+              <!-- Step 4 -->
+              <circle cx="1170" cy="36" r="24" fill="#4D7C0F" />
+              <text x="1170" y="45" text-anchor="middle" fill="#FFFFFF" font-family="Times New Roman, serif" font-size="27" font-weight="bold">4</text>
+              <rect x="1038" y="72" width="264" height="228" rx="14" fill="#F8FAFC" stroke="#0F172A" stroke-width="3" />
+              <text x="1170" y="110" text-anchor="middle" fill="#0B0D12" font-family="Times New Roman, serif" font-size="24" font-weight="bold">COMMAND PORTAL</text>
+              <text x="1170" y="146" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">Auto Triage Matching</text>
+              <text x="1170" y="178" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">Live GIS Map &amp; Log</text>
+              <text x="1170" y="210" text-anchor="middle" fill="#1E293B" font-family="Times New Roman, serif" font-size="22">Email / Push Dispatch</text>
+              <rect x="1058" y="232" width="224" height="50" rx="8" fill="#FEE2E2" stroke="#DC2626" stroke-width="2" />
+              <text x="1170" y="264" text-anchor="middle" fill="#991B1B" font-family="Times New Roman, serif" font-size="21" font-weight="bold">Rescue Mobilized</text>
+            </svg>
+            <figcaption class="figure-caption">
+              <strong>Figure 3: Two-Way Communication &amp; Intelligent Triage Flowchart.</strong> Legend: Solid black arrows denote uplink SOS/telemetry; dashed amber arrow denotes closed-loop LoRa ACK and web downlink.
+            </figcaption>
+          </figure>
+        </section>
+      </div>
+
+      <!-- ======================== RIGHT COLUMN ======================== -->
+      <div class="col">
+        <!-- SECTION 3: RESULTS -->
+        <section class="section-block">
+          <div class="section-header">
+            <div class="accent-bar"></div>
+            <h2 class="section-pill">Results</h2>
+          </div>
+
+          <p class="body-text">
+            Evaluations verified 433 MHz LoRa links with a <strong>170.3 dB</strong> link budget, <strong>~1.83 s</strong> round-trip ACK latency (1,148 ms uplink, 120 ms turnaround, 557 ms ACK), zero-install Web Bluetooth telemetry, and automated triage responder matching.
+          </p>
+
+          <figure class="figure-card">
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.38cm; align-items:stretch;">
+              <svg viewBox="0 0 640 305" width="100%" xmlns="http://www.w3.org/2000/svg" style="background:#FFFFFF; border:1px solid #CBD5E1; border-radius:8px;">
+                <text x="320" y="28" text-anchor="middle" fill="#0B0D12" font-family="Times New Roman, serif" font-size="24" font-weight="bold">System Cost vs. Alternatives (USD)</text>
+                <line x1="70" y1="236" x2="610" y2="236" stroke="#334155" stroke-width="2.5" />
+                <line x1="70" y1="54" x2="70" y2="236" stroke="#334155" stroke-width="2.5" />
+
+                <rect x="110" y="213" width="100" height="23" fill="#15803D" rx="4" />
+                <text x="160" y="203" text-anchor="middle" fill="#15803D" font-family="Times New Roman, serif" font-size="22" font-weight="bold">&lt;$50</text>
+                <text x="160" y="266" text-anchor="middle" fill="#0F172A" font-family="Times New Roman, serif" font-size="21" font-weight="bold">LifeLine</text>
+                <text x="160" y="290" text-anchor="middle" fill="#15803D" font-family="Times New Roman, serif" font-size="18">$0/mo fee</text>
+
+                <rect x="270" y="182" width="100" height="54" fill="#0284C7" rx="4" />
+                <text x="320" y="172" text-anchor="middle" fill="#075985" font-family="Times New Roman, serif" font-size="22" font-weight="bold">$120</text>
+                <text x="320" y="266" text-anchor="middle" fill="#0F172A" font-family="Times New Roman, serif" font-size="21" font-weight="bold">VHF Radio</text>
+                <text x="320" y="290" text-anchor="middle" fill="#475569" font-family="Times New Roman, serif" font-size="18">No triage/map</text>
+
+                <rect x="435" y="84" width="100" height="152" fill="#B91C1C" rx="4" />
+                <text x="485" y="74" text-anchor="middle" fill="#991B1B" font-family="Times New Roman, serif" font-size="22" font-weight="bold">$550+</text>
+                <text x="485" y="266" text-anchor="middle" fill="#0F172A" font-family="Times New Roman, serif" font-size="21" font-weight="bold">Satellite</text>
+                <text x="485" y="290" text-anchor="middle" fill="#991B1B" font-family="Times New Roman, serif" font-size="18">$25&ndash;45/mo</text>
+              </svg>
+
+              <table class="bench-table">
+                <thead>
+                  <tr>
+                    <th>Parameter</th>
+                    <th>Measured / Spec</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="highlight-row">
+                    <td>Link Budget (433 MHz)</td>
+                    <td>170.3 dB (&minus;148 dBm RX)</td>
+                  </tr>
+                  <tr>
+                    <td>2-Way TDD ACK RTT</td>
+                    <td>~1.83 s (2.5 s timeout)</td>
+                  </tr>
+                  <tr>
+                    <td>Triage Risk Engine</td>
+                    <td>15 Codes + H<sub>node</sub>, R<sub>env</sub></td>
+                  </tr>
+                  <tr>
+                    <td>BLE Companion Link</td>
+                    <td>NUS GATT (No Internet)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <figcaption class="figure-caption">
+              <strong>Figure 4: Performance &amp; Cost Benchmark.</strong> LifeLine costs under 10% of satellite hardware with zero monthly fees while sustaining a 170.3 dB link margin and sub-2-second ACK verification.
+            </figcaption>
+          </figure>
+
+          <figure class="figure-card">
+            <div class="results-visual-grid">
+              <div class="portal-shot">
+                <img src="portle screenshots/Screenshot 2026-11-16 112854.png" alt="LifeLine Command Portal Triage Alert Modal" />
+              </div>
+              <div class="field-shot">
+                <img src="deck_assets/field1.jpg" alt="Outdoor Valley LoRa Field Test" />
+              </div>
+            </div>
+            <figcaption class="figure-caption">
+              <strong>Figure 5: Live Triage Portal &amp; Field Test.</strong> Left: Command Portal resolving Critical SOS (&minus;82 dBm RSSI, 10.5 dB SNR) with GPS fix and 4 auto-matched rescue units. Right: Outdoor valley LoRa field test of TX Pro.
+            </figcaption>
+          </figure>
+        </section>
+
+        <div class="section-divider"></div>
+
+        <!-- SECTION 4: CONCLUSIONS -->
+        <section class="section-block">
+          <div class="section-header">
+            <div class="accent-bar"></div>
+            <h2 class="section-pill">Conclusions</h2>
+          </div>
+
+          <ul class="bullet-list">
+            <li>LifeLine provides reliable, off-grid emergency communication using Sub-GHz 433 MHz LoRa and zero-install BLE smartphone pairing.</li>
+            <li>Closed-loop TDD acknowledgment (~1.83 s RTT) confirms alert delivery to field responders without cellular or internet towers.</li>
+            <li>Edge sensor fusion (H<sub>node</sub>, R<sub>env</sub>) and 15-code triage automate rescue dispatch under NPR 7,000 (~$50) per unit.</li>
+          </ul>
+        </section>
+
+        <!-- SECTION 5: RECOMMENDATION (OPTIONAL) -->
+        <section class="section-block">
+          <div class="section-header">
+            <div class="accent-bar"></div>
+            <h2 class="section-pill">Recommendation</h2>
+          </div>
+          <p class="body-text">
+            Deploy solar-powered SPU ridge relays for multi-hop non-line-of-sight valley coverage and add tri-bearer GSM/satellite failover on RX gateways.
+          </p>
+        </section>
+
+        <!-- SECTION 6: ACKNOWLEDGMENT (OPTIONAL) -->
+        <section class="section-block">
+          <div class="section-header">
+            <div class="accent-bar"></div>
+            <h2 class="section-pill">Acknowledgment</h2>
+          </div>
+          <p class="body-text">
+            The authors thank Kathmandu Model Secondary School (KMSS) and Mentor Prajwal Shah for laboratory support and guidance toward YSS-2026.
+          </p>
+        </section>
+
+        <!-- SECTION 7: REFERENCES (MAX 5) -->
+        <section class="section-block">
+          <div class="section-header">
+            <div class="accent-bar"></div>
+            <h2 class="section-pill">References</h2>
+          </div>
+          <ol class="ref-list">
+            <li>Pokharel, A., et al. (2023). Performance Evaluation of LoRa Technology for Rural Connectivity in Nepal. <em>Kathmandu University</em>.</li>
+            <li>Semtech Corp. (2020). <em>SX1276/77/78/79 Long Range Transceiver Datasheet</em>.</li>
+            <li>Espressif Systems. (2024). <em>ESP32 Technical Reference Manual &amp; BLE GATT</em>.</li>
+            <li>Nordic Semiconductor. <em>Nordic UART Service (NUS) BLE Profile</em>.</li>
+          </ol>
+        </section>
+      </div>
+    </main>
+
+    <footer class="poster-footer">
+      <span>11<sup>th</sup> Young Scientists Summit (YSS-2026) &bull; Computer Science &amp; Artificial Intelligence</span>
+      <span>Poster Code: CSAI 01 &bull; Kathmandu Model Secondary School</span>
+    </footer>
+  </div>
+</body>
+</html>
