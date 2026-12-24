@@ -1,5 +1,6 @@
 #include "LoRaComm.h"
 #include "DisplayUI.h"
+#include "LifelineCrypto.h"
 #include <SPI.h>
 #include <LoRa.h>
 
@@ -25,9 +26,88 @@ bool initLoRa() {
     LoRa.enableCrc();
     LoRa.receive(); // Enter continuous receive mode immediately on boot
     loraInitialized = true;
-    Serial.printf("[OK] LoRa initialized @ %.1f MHz, SF%d, BW125kHz, CR4/%d, CRC enabled (Continuous RX)\n",
-                  LORA_FREQUENCY / 1E6, LORA_SF, LORA_CR);
+    #if LORA_ENCRYPTION_ENABLED
+    initCrypto(DEVICE_ID);
+    #endif
+    Serial.printf("[OK] LoRa initialized @ %.1f MHz, SF%d, BW125kHz, CR4/%d, CRC enabled, AES-256-GCM=%s\n",
+                  LORA_FREQUENCY / 1E6, LORA_SF, LORA_CR, LORA_ENCRYPTION_ENABLED ? "ON" : "OFF");
     return true;
+}
+
+static bool readLoRaPacketVerified(int packetSize, String& outData) {
+    (void)packetSize;
+    uint8_t rawBuf[CRYPTO_MAX_LORA_FRAME];
+    size_t rawLen = 0;
+
+    while (LoRa.available() && rawLen < sizeof(rawBuf)) {
+        rawBuf[rawLen++] = (uint8_t)LoRa.read();
+    }
+    while (LoRa.available()) {
+        (void)LoRa.read();
+    }
+
+    if (rawLen == 0) return false;
+
+    #if LORA_ENCRYPTION_ENABLED
+    if (isEncryptedLoRaFrame(rawBuf, rawLen)) {
+        uint8_t plainBuf[CRYPTO_MAX_PLAINTEXT + 1];
+        size_t plainLen = 0;
+        uint16_t senderId = 0;
+        uint32_t seq = 0;
+        CryptoDecryptStatus st = decryptLoRaPayload(rawBuf, rawLen, plainBuf, sizeof(plainBuf), plainLen, &senderId, &seq);
+        if (st != CRYPTO_OK) {
+            Serial.printf("[CRYPTO RX] Rejected LoRa frame (%u B): %s\n", (unsigned)rawLen, cryptoStatusToStr(st));
+            return false;
+        }
+        outData = String((const char*)plainBuf);
+        outData.trim();
+        Serial.printf("[CRYPTO RX] Verified AES-256-GCM uplink from #%u (seq=%lu, %u B)\n",
+                      senderId, (unsigned long)seq, (unsigned)plainLen);
+        return true;
+    }
+
+    #if !LORA_ALLOW_PLAINTEXT_FALLBACK
+    Serial.printf("[CRYPTO RX] Rejected unencrypted LoRa packet (%u B)\n", (unsigned)rawLen);
+    return false;
+    #endif
+    #endif
+
+    outData = "";
+    outData.reserve(rawLen);
+    for (size_t i = 0; i < rawLen; i++) {
+        outData += (char)rawBuf[i];
+    }
+    outData.trim();
+    return true;
+}
+
+static bool sendLoRaDownlinkFrame(const char* packet) {
+    size_t len = strlen(packet);
+    LoRa.idle();
+    delay(5);
+
+    #if LORA_ENCRYPTION_ENABLED
+    uint8_t encFrame[CRYPTO_MAX_LORA_FRAME];
+    size_t encLen = 0;
+    if (!encryptLoRaPayload((const uint8_t*)packet, len, encFrame, sizeof(encFrame), encLen)) {
+        Serial.println(F("[CRYPTO RX] Downlink encryption failed; aborting TX"));
+        LoRa.receive();
+        return false;
+    }
+    LoRa.beginPacket();
+    LoRa.write(encFrame, encLen);
+    bool ok = LoRa.endPacket();
+    LoRa.receive();
+    Serial.printf("[CRYPTO RX] Sent AES-256-GCM downlink (%u B plain -> %u B wire, seq=%lu)\n",
+                  (unsigned)len, (unsigned)encLen, (unsigned long)(getCryptoTxSeq() - 1));
+    return ok;
+    #else
+    LoRa.beginPacket();
+    LoRa.print(packet);
+    bool ok = LoRa.endPacket();
+    LoRa.receive();
+    return ok;
+    #endif
 }
 
 static int mapEmergencyCodeToAlertIndex(char code) {
@@ -47,18 +127,16 @@ bool parseLoRaPacket(int& deviceId, int& alertIndex, int& rssi) {
     int packetSize = LoRa.parsePacket();
     if (packetSize == 0) return false;
     
+    int rssiTemp = LoRa.packetRssi();
     String data = "";
-    while (LoRa.available() && data.length() < 255) {
-        data += (char)LoRa.read();
+    if (!readLoRaPacketVerified(packetSize, data)) {
+        LoRa.receive();
+        return false;
     }
-    while (LoRa.available()) {
-        (void)LoRa.read();
-    }
-    data.trim();
     
-    rssi = LoRa.packetRssi();
+    rssi = rssiTemp;
     
-    Serial.printf("[RX] Raw packet (%d bytes): '%s', RSSI: %d\n", packetSize, data.c_str(), rssi);
+    Serial.printf("[RX] Packet (%d bytes): '%s', RSSI: %d\n", packetSize, data.c_str(), rssi);
 
     // Ignore downlink/control frames so other base stations never cause false alarms
     if (data.startsWith("ACK") || data.startsWith("CMD") || data.startsWith("EVAC")) {
@@ -110,22 +188,19 @@ bool parseLoRaPacketExtended(FullTelemetryData& telemetry) {
     int packetSize = LoRa.parsePacket();
     if (packetSize == 0) return false;
 
-    String data = "";
-    while (LoRa.available() && data.length() < 255) {
-        data += (char)LoRa.read();
-    }
-    while (LoRa.available()) {
-        (void)LoRa.read();
-    }
-    data.trim();
-
     telemetry.rssi = LoRa.packetRssi();
     telemetry.snr = LoRa.packetSnr();
     telemetry.distanceKm = 0.0f;
     telemetry.isChatMessage = false;
     telemetry.chatMessage = "";
 
-    Serial.printf("[RX EX] Raw packet (%d bytes): '%s', RSSI: %d\n", packetSize, data.c_str(), telemetry.rssi);
+    String data = "";
+    if (!readLoRaPacketVerified(packetSize, data)) {
+        LoRa.receive();
+        return false;
+    }
+
+    Serial.printf("[RX EX] Packet (%d bytes): '%s', RSSI: %d\n", packetSize, data.c_str(), telemetry.rssi);
 
     // Ignore downlink/control frames (ACK/CMD/EVAC) so they never parse as false SOS alerts
     if (data.startsWith("ACK") || data.startsWith("CMD") || data.startsWith("EVAC")) {
@@ -272,14 +347,7 @@ bool sendDownlinkACK(int targetDeviceId, char emergencyCode, const char* status,
              targetDeviceId, emergencyCode, status, DEVICE_ID, message);
 
     Serial.printf("[LORA DOWNLINK ACK] '%s'\n", packet);
-
-    LoRa.idle();
-    delay(5);
-    LoRa.beginPacket();
-    LoRa.print(packet);
-    bool ok = LoRa.endPacket();
-
-    LoRa.receive();
+    bool ok = sendLoRaDownlinkFrame(packet);
     Serial.printf("[LORA DOWNLINK ACK] Result: %s\n", ok ? "OK" : "FAILED");
     return ok;
 }
@@ -293,15 +361,7 @@ bool sendDownlinkCommand(int targetDeviceId, const char* action, const char* mes
              targetDeviceId, action, message);
 
     Serial.printf("[LORA DOWNLINK CMD] '%s'\n", packet);
-
-    LoRa.idle();
-    delay(5);
-    LoRa.beginPacket();
-    LoRa.print(packet);
-    bool ok = LoRa.endPacket();
-
-    LoRa.receive();
-    return ok;
+    return sendLoRaDownlinkFrame(packet);
 }
 
 bool sendBroadcastEvacuation(const char* message) {
@@ -312,13 +372,5 @@ bool sendBroadcastEvacuation(const char* message) {
     snprintf(packet, sizeof(packet), "EVAC,ALL,%s", message);
 
     Serial.printf("[LORA EVAC BROADCAST] '%s'\n", packet);
-
-    LoRa.idle();
-    delay(5);
-    LoRa.beginPacket();
-    LoRa.print(packet);
-    bool ok = LoRa.endPacket();
-
-    LoRa.receive();
-    return ok;
+    return sendLoRaDownlinkFrame(packet);
 }

@@ -12,6 +12,8 @@
 void initBLE();
 void updateBLE();
 bool isBLEConnected();
+bool isBLEAuthenticated();
+uint32_t getBLEPasskey();
 
 // Radio Power Control (ON / OFF)
 bool isBLERadioEnabled();

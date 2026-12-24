@@ -2,6 +2,7 @@
 #include "OTAManager.h"
 #include "BLEManager.h"
 #include "LoRaComm.h"
+#include "LifelineCrypto.h"
 
 // TFT Display instance (Hardware SPI using shared SPI bus)
 Adafruit_ST7789 tft = Adafruit_ST7789(&SPI, TFT_CS, TFT_DC, TFT_RST);
@@ -1816,6 +1817,14 @@ void drawSystemInfoScreen() {
     tft.setTextColor(COLOR_TEXT_PRIMARY);
     tft.setCursor(cardX + 36, dataRow2Y);
     tft.print(FIRMWARE_VERSION);
+
+    #if LORA_ENCRYPTION_ENABLED
+    tft.setTextColor(COLOR_GREEN_BRIGHT);
+    tft.setCursor(cardX + 115, dataRow2Y);
+    char secStr[28];
+    snprintf(secStr, sizeof(secStr), "AES-256-GCM [%s]", getCryptoKeyFingerprint().c_str());
+    tft.print(secStr);
+    #endif
     
     int statsX = cardX + cardW - 95;
     tft.setTextColor(COLOR_TEXT_MUTED);
@@ -2362,8 +2371,13 @@ void drawBLEPortalScreen() {
 
     tft.setTextColor(COLOR_TEXT_SECONDARY);
     tft.setCursor(MARGIN + 12, card1Y + 24);
-    char nameBuf[40];
+    char nameBuf[48];
+    #if BLE_SECURITY_ENABLED
+    snprintf(nameBuf, sizeof(nameBuf), "LifeLine-TX-%03d | PIN:%06lu | [1] TOGGLE",
+             DEVICE_ID, (unsigned long)getBLEPasskey());
+    #else
     snprintf(nameBuf, sizeof(nameBuf), "NAME: LifeLine-TX-%03d  [KEY 1: TOGGLE]", DEVICE_ID);
+    #endif
     tft.print(nameBuf);
 
     // Card 2: Connected Device

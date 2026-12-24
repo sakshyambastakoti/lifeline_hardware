@@ -8,6 +8,7 @@ static NimBLECharacteristic* pTxCharacteristic = nullptr;
 static NimBLECharacteristic* pRxCharacteristic = nullptr;
 
 static volatile bool deviceConnected = false;
+static volatile bool bleAuthenticated = false;
 static bool oldDeviceConnected = false;
 
 static SemaphoreHandle_t bleCmdMutex = nullptr;
@@ -80,13 +81,48 @@ void processIncomingBaseCommand(const String& cmd) {
 }
 
 class ServerCallbacks : public NimBLEServerCallbacks {
-    void onConnect(NimBLEServer* pServer) override {
+    void onConnect(NimBLEServer* pSrv, ble_gap_conn_desc* desc) override {
         deviceConnected = true;
+        #if BLE_SECURITY_ENABLED
+        bleAuthenticated = (desc != nullptr && desc->sec_state.encrypted && desc->sec_state.authenticated);
+        Serial.printf("[BLE BASE] Commander connected (handle=%u) -> LESC Auth (PIN: %06lu)...\n",
+                      desc ? desc->conn_handle : 0, (unsigned long)BLE_PASSKEY);
+        if (desc != nullptr && !bleAuthenticated) {
+            NimBLEDevice::startSecurity(desc->conn_handle);
+        }
+        #else
+        bleAuthenticated = true;
         Serial.println(F("[BLE BASE] Commander phone paired and connected!"));
+        #endif
     }
 
-    void onDisconnect(NimBLEServer* pServer) override {
+    void onAuthenticationComplete(ble_gap_conn_desc* desc) override {
+        #if BLE_SECURITY_ENABLED
+        if (desc != nullptr && desc->sec_state.encrypted && desc->sec_state.authenticated) {
+            bleAuthenticated = true;
+            Serial.println(F("[BLE BASE SEC] LESC + MITM Authentication Complete! Link Encrypted."));
+            notifyBLEStatus();
+        } else {
+            bleAuthenticated = false;
+            Serial.println(F("[BLE BASE SEC] Authentication FAILED or cancelled! Disconnecting peer."));
+            if (pServer != nullptr && desc != nullptr) {
+                pServer->disconnect(desc->conn_handle);
+            }
+        }
+        #else
+        (void)desc;
+        #endif
+    }
+
+    uint32_t onPassKeyRequest() override {
+        Serial.printf("[BLE BASE SEC] Passkey requested -> %06lu\n", (unsigned long)BLE_PASSKEY);
+        return (uint32_t)BLE_PASSKEY;
+    }
+
+    void onDisconnect(NimBLEServer* pSrv) override {
+        (void)pSrv;
         deviceConnected = false;
+        bleAuthenticated = false;
         Serial.println(F("[BLE BASE] Commander phone disconnected. Advertising active."));
         NimBLEDevice::startAdvertising();
     }
@@ -112,11 +148,31 @@ void initBLE() {
     NimBLEDevice::init("LifeLine-RX-Base");
     NimBLEDevice::setPower(ESP_PWR_LVL_P9);
 
+    #if BLE_SECURITY_ENABLED
+    NimBLEDevice::setSecurityAuth(true, true, true); // Bonding + MITM + LE Secure Connections (ECDH P-256)
+    NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
+    NimBLEDevice::setSecurityPasskey((uint32_t)BLE_PASSKEY);
+    NimBLEDevice::setSecurityInitKey(BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID);
+    NimBLEDevice::setSecurityRespKey(BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID);
+    Serial.printf("[BLE BASE SEC] LESC + MITM Passkey Enabled (PIN: %06lu)\n", (unsigned long)BLE_PASSKEY);
+    #endif
+
     pServer = NimBLEDevice::createServer();
     pServer->setCallbacks(new ServerCallbacks());
 
     NimBLEService* pService = pServer->createService(BLE_SERVICE_UUID);
 
+    #if BLE_SECURITY_ENABLED
+    pTxCharacteristic = pService->createCharacteristic(
+        BLE_CHAR_TX_UUID,
+        NIMBLE_PROPERTY::NOTIFY | NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::READ_ENC | NIMBLE_PROPERTY::READ_AUTHEN
+    );
+
+    pRxCharacteristic = pService->createCharacteristic(
+        BLE_CHAR_RX_UUID,
+        NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN
+    );
+    #else
     pTxCharacteristic = pService->createCharacteristic(
         BLE_CHAR_TX_UUID,
         NIMBLE_PROPERTY::NOTIFY
@@ -126,6 +182,7 @@ void initBLE() {
         BLE_CHAR_RX_UUID,
         NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR
     );
+    #endif
     pRxCharacteristic->setCallbacks(new RxCallbacks());
 
     pService->start();
@@ -145,7 +202,13 @@ void updateBLE() {
     }
     if (deviceConnected && !oldDeviceConnected) {
         oldDeviceConnected = deviceConnected;
+        #if !BLE_SECURITY_ENABLED
         notifyBLEStatus();
+        #else
+        if (bleAuthenticated) {
+            notifyBLEStatus();
+        }
+        #endif
     }
 }
 
@@ -153,8 +216,26 @@ bool isBLEConnected() {
     return deviceConnected;
 }
 
+bool isBLEAuthenticated() {
+    #if BLE_SECURITY_ENABLED
+    return deviceConnected && bleAuthenticated;
+    #else
+    return deviceConnected;
+    #endif
+}
+
+uint32_t getBLEPasskey() {
+    return (uint32_t)BLE_PASSKEY;
+}
+
 void sendBLEString(const String& data) {
     if (deviceConnected && pTxCharacteristic != nullptr) {
+        #if BLE_SECURITY_ENABLED
+        if (!bleAuthenticated) {
+            Serial.println(F("[BLE BASE TX] Deferred: awaiting LESC authentication"));
+            return;
+        }
+        #endif
         pTxCharacteristic->setValue(data.c_str());
         pTxCharacteristic->notify();
         Serial.printf("[BLE BASE TX] Sent: '%s'\n", data.c_str());

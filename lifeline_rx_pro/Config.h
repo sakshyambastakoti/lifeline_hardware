@@ -19,6 +19,14 @@
 #define LORA_TX_POWER 18    // LoRa TX Power in dBm (2-20)
 
 // ═══════════════════════════════════════════════════════════════════════════════════
+//                        ENCRYPTION & SECURITY CONFIGURATION
+// ═══════════════════════════════════════════════════════════════════════════════════
+#define LORA_ENCRYPTION_ENABLED         true    // AES-256-GCM + anti-replay on all LoRa frames
+#define LORA_ALLOW_PLAINTEXT_FALLBACK   false   // Reject unencrypted/spoofed LoRa packets
+#define BLE_SECURITY_ENABLED            true    // BLE LESC (ECDH P-256) + MITM Passkey + Bonding
+#define BLE_PASSKEY                     246810  // 6-digit BLE pairing PIN displayed on Serial/LCD
+
+// ═══════════════════════════════════════════════════════════════════════════════════
 //                              WIFI & API CONFIGURATION
 // ═══════════════════════════════════════════════════════════════════════════════════
 #define API_ENDPOINT                                                           \

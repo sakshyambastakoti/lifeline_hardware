@@ -12,6 +12,8 @@
 void initBLE();
 void updateBLE();
 bool isBLEConnected();
+bool isBLEAuthenticated();
+uint32_t getBLEPasskey();
 
 // Outbound notifications to base station commander smartphone
 void sendBLEString(const String& data);

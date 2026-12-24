@@ -20,6 +20,14 @@
 #define LORA_SYNC_WORD      0x12           // LoRa Sync Word (default, must match RX)
 
 // ═══════════════════════════════════════════════════════════════════════════════════
+//                        ENCRYPTION & SECURITY CONFIGURATION
+// ═══════════════════════════════════════════════════════════════════════════════════
+#define LORA_ENCRYPTION_ENABLED         true    // AES-256-GCM + anti-replay on all LoRa frames
+#define LORA_ALLOW_PLAINTEXT_FALLBACK   false   // Reject unencrypted/spoofed LoRa packets
+#define BLE_SECURITY_ENABLED            true    // BLE LESC (ECDH P-256) + MITM Passkey + Bonding
+#define BLE_PASSKEY                     246810  // 6-digit BLE pairing PIN displayed on device
+
+// ═══════════════════════════════════════════════════════════════════════════════════
 //                              PIN DEFINITIONS
 // ═══════════════════════════════════════════════════════════════════════════════════
 
@@ -198,7 +206,7 @@ char getAlertCode(int index);
 #define DEBOUNCE_DELAY          30      // Keypress debounce (ms)
 #define SCROLL_REPEAT_DELAY     80      // Auto-scroll repeat delay (ms)
 #define MAX_RETRY_ATTEMPTS      3       // Maximum transmission retry attempts
-#define DOWNLINK_ACK_TIMEOUT_MS 5000    // LoRa 2-way ACK window (5000 ms, required for SF12 ~2s airtime)
+#define DOWNLINK_ACK_TIMEOUT_MS 7000    // LoRa 2-way ACK window (7000 ms for SF12 AES-256-GCM ACK)
 
 // ═══════════════════════════════════════════════════════════════════════════════════
 //                              SERIAL DEBUG CONFIGURATION

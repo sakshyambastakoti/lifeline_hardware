@@ -14,6 +14,7 @@
 #include "Config.h"
 #include "DisplayUI.h"
 #include "LoRaComm.h"
+#include "LifelineCrypto.h"
 #include "OTAManager.h"
 #include "WiFiPortal.h"
 #include <WiFi.h>
@@ -420,6 +421,31 @@ bool checkSerialSimulatedPacket(FullTelemetryData& telemetry) {
 
     if (input == "h" || input == "H" || input == "help" || input == "?") {
         printSerialDebugMenu();
+        return false;
+    }
+
+    // Security & Key Management Serial Commands
+    if (input.equalsIgnoreCase("KEYINFO")) {
+        Serial.printf("[CRYPTO] AES-256-GCM=%s | KeyFP=%s | TxSeq=%lu | AuthFail=%lu | ReplayDrop=%lu | BLE_PIN=%06lu\n",
+                      LORA_ENCRYPTION_ENABLED ? "ON" : "OFF",
+                      getCryptoKeyFingerprint().c_str(),
+                      (unsigned long)getCryptoTxSeq(),
+                      (unsigned long)getCryptoAuthFailCount(),
+                      (unsigned long)getCryptoReplayDropCount(),
+                      (unsigned long)getBLEPasskey());
+        return false;
+    }
+    if (input.startsWith("SETKEY:")) {
+        String hex = input.substring(7);
+        if (setCryptoKeyHex(hex)) {
+            Serial.println(F("[CRYPTO] 256-bit key updated & persisted to NVS."));
+        } else {
+            Serial.println(F("[CRYPTO] Invalid key! Provide exactly 64 hex chars (256-bit)."));
+        }
+        return false;
+    }
+    if (input.equalsIgnoreCase("RESETKEY")) {
+        resetCryptoKeyToDefault();
         return false;
     }
 
